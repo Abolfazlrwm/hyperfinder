@@ -68,9 +68,11 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           ARCH="$(uname -m | sed 's/^arm64$/aarch64/')"
           NAME="hyperfinder-${VERSION}-${ARCH}-${{ matrix.os_name }}"
-          mkdir -p "dist/${NAME}"
+          mkdir -p "dist/${NAME}/completions"
           cp build/hyperfinder "dist/${NAME}/"
-          cp README.md LICENSE "dist/${NAME}/"
+          cp README.md LICENSE docs/hyperfinder.1 "dist/${NAME}/"
+          cp docs/completions/hyperfinder.bash docs/completions/_hyperfinder \
+             docs/completions/hyperfinder.fish "dist/${NAME}/completions/"
           tar -czf "${NAME}.tar.gz" -C dist "${NAME}"
 
       - name: Package (zip)
@@ -79,9 +81,10 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
           $stage = "dist/hyperfinder-$version-x86_64-windows"
-          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          New-Item -ItemType Directory -Force -Path "$stage/completions" | Out-Null
           Copy-Item build/Release/hyperfinder.exe $stage/
-          Copy-Item README.md, LICENSE $stage/
+          Copy-Item README.md, LICENSE, docs/hyperfinder.1 $stage/
+          Copy-Item docs/completions/* $stage/completions/
           Compress-Archive -Path $stage -DestinationPath "hyperfinder-$version-x86_64-windows.zip"
 
       - name: Upload artifact
