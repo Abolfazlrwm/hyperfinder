@@ -247,3 +247,21 @@ install(
         ${CMAKE_CURRENT_BINARY_DIR}/hyperfinderConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/hyperfinder
 )
+
+# ---------------------------------------------------------------------------
+# Man page and shell completions (Unix)
+# ---------------------------------------------------------------------------
+# Same paths a distribution package would use: man under the mandir, the bash
+# script renamed to the command it completes, the zsh file named _hyperfinder
+# as its fpath convention requires.
+if(UNIX)
+    install(FILES docs/hyperfinder.1
+        DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+    install(FILES docs/completions/hyperfinder.bash
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/bash-completion/completions
+        RENAME hyperfinder)
+    install(FILES docs/completions/_hyperfinder
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/zsh/site-functions)
+    install(FILES docs/completions/hyperfinder.fish
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/fish/vendor_completions.d)
+endif()

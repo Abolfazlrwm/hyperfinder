@@ -1,0 +1,35 @@
+#compdef hyperfinder
+
+_hyperfinder() {
+    local -a opts
+
+    opts=(
+        '(-h --help)'{-h,--help}'[print the help message and exit]'
+        '--version[display program version information and exit]'
+        '(-j --threads)'{-j,--threads=}'[worker threads; 0 means one per hardware thread]:threads:'
+        '(-i --ignore-case --case-sensitive)'{-i,--ignore-case}'[match case-insensitively (default)]'
+        '(-i --ignore-case --case-sensitive)'--case-sensitive'[match case-sensitively]'
+        '(--glob --regex)'--glob'[treat the query as a glob (* and ? wildcards)]'
+        '(--glob --regex)'--regex'[treat the query as a regular expression on the file name]'
+        '--max-depth=[levels of directories to descend; 0 = entries inside the root only]:depth:'
+        '*'--exclude='[glob pattern to exclude; repeatable]:pattern:'
+        '*'--ext='[file extension to keep; repeatable]:extension:'
+        '--hidden[also descend into and report hidden entries]'
+        '--min-size=[minimum file size in bytes; k, M, G suffixes]:size:'
+        '--max-size=[maximum file size in bytes; k, M, G suffixes]:size:'
+        '--newer-than=[only files modified within a window (7d) or on/after a date (YYYY-MM-DD)]:when:'
+        '--content=[only files whose contents contain this literal text]:text:'
+        '--content-max-size=[skip content search in files larger than this (default 16M)]:size:'
+        '--follow-symlinks[follow directory symlinks (cycles are detected)]'
+        '--count[print only the number of matches]'
+        '(--print0)'--json'[write one JSON object per line (NDJSON)]'
+        '(--json)'--print0'[terminate records with NUL instead of a newline]'
+        '(--color)'--no-color'[disable colour output (same as --color=never)]'
+        '(--no-color)'--color='[when to colour output]:mode:(auto always never)'
+        '*:arguments: _files'
+    )
+
+    _arguments -S -s $opts
+}
+
+_hyperfinder "$@"

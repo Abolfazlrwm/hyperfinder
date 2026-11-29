@@ -1,0 +1,212 @@
+.\" Manual page for hyperfinder.
+.\" Render with: man ./hyperfinder.1
+.TH HYPERFINDER 1 "November 2026" "hyperfinder 1.2.0" "User Commands"
+.SH NAME
+hyperfinder \- multi-threaded command-line file finder
+.SH SYNOPSIS
+.B hyperfinder
+[\fIOPTIONS\fR] [\fINAME\-QUERY\fR] [\fIPATH\fR]
+.br
+.B hyperfinder
+.B \-\-content
+\fITEXT\fR [\fIOPTIONS\fR] [\fIPATH\fR]
+.SH DESCRIPTION
+.B hyperfinder
+walks a directory tree and reports every file whose name matches the given
+pattern, spreading the traversal across a pool of worker threads instead of
+walking it sequentially.
+The pattern is a literal substring by default;
+.B \-\-glob
+interprets it as a shell\-style pattern and
+.B \-\-regex
+as a regular expression.
+With
+.B \-\-content
+the search instead looks inside files for literal text and reports every
+matching line.
+.PP
+Matching paths are written to stdout, one per line.
+The summary, warnings and errors go to stderr, so results can be piped or
+redirected without filtering.
+Output is sorted, so a given tree always yields the same order, and UTF\-8 is
+handled in paths, arguments and file contents, including on Windows.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Print the help message and exit.
+.TP
+.B \-\-version
+Display program version information and exit.
+.TP
+.BR \-j ", " \-\-threads " " \fIN\fR
+Number of worker threads.
+.B 0
+(the default) means one thread per hardware core.
+.TP
+.BR \-i ", " \-\-ignore\-case
+Match case\-insensitively.
+This is the default; case folding is ASCII\-only, so multi\-byte UTF\-8
+sequences are never mangled.
+Mutually exclusive with
+.BR \-\-case\-sensitive .
+.TP
+.B \-\-case\-sensitive
+Match case\-sensitively.
+.TP
+.B \-\-glob
+Treat the query as a glob, where
+.B *
+matches any run of characters and
+.B ?
+matches exactly one.
+The pattern describes the whole file name, not just a part of it.
+Mutually exclusive with
+.BR \-\-regex .
+.TP
+.B \-\-regex
+Treat the query as a POSIX ECMAScript regular expression, matched against the
+file name (not the full path).
+Mutually exclusive with
+.BR \-\-glob .
+.TP
+.B \-\-max\-depth " " \fIN\fR
+How many directory levels to descend.
+The root itself is level 0, so
+.B \-\-max\-depth 0
+reports the entries directly inside the root and descends no further.
+The default is unlimited.
+.TP
+.B \-\-exclude " " \fIPATTERN\fR
+Skip entries whose name matches the glob
+.IR PATTERN .
+A matching directory is not descended into, a matching file is not reported.
+Repeatable.
+.TP
+.B \-\-ext " " \fIEXT\fR
+Only report files with the extension
+.IR EXT .
+The leading dot is optional and comparison is case\-insensitive; only the last
+extension of a name is considered.
+Repeatable; an empty value means "any".
+.TP
+.B \-\-hidden
+Also descend into hidden directories and report hidden files.
+Without it, entries whose name starts with a dot are skipped.
+.TP
+.B \-\-min\-size " " \fISIZE\fR
+Only report files at least
+.I SIZE
+bytes.
+Accepts decimal
+.BR k ,
+.B M
+and
+.B G
+suffixes (1k = 1000 bytes); bounds are inclusive.
+.TP
+.B \-\-max\-size " " \fISIZE\fR
+Only report files at most
+.I SIZE
+bytes, with the same syntax as
+.BR \-\-min\-size .
+.TP
+.B \-\-newer\-than " " \fIWHEN\fR
+Only report files modified within the window or on/after the date:
+a relative window such as
+.BR 7d ,
+.B 12h
+or
+.BR 30m ,
+or an ISO date
+.B YYYY-MM-DD
+(measured from local midnight of that day).
+.TP
+.B \-\-content " " \fITEXT\fR
+Search file contents for the literal text
+.I TEXT
+instead of matching names, and print every matching line as
+.BR path:line:text .
+The search is byte\-wise, ASCII\-case\-insensitive unless
+.B \-\-case\-sensitive
+is given, and never splits a UTF\-8 sequence.
+Likely binary files are skipped, as are files above
+.BR \-\-content\-max\-size .
+.TP
+.B \-\-content\-max\-size " " \fISIZE\fR
+Skip the content search in files larger than
+.IR SIZE .
+The default is 16M.
+.TP
+.B \-\-follow\-symlinks
+Follow directory symlinks and junctions.
+Off by default because a cycle would make the scan run forever; cycles are
+detected and reported as warnings when following is enabled.
+.TP
+.B \-\-count
+Print only the number of matches.
+.TP
+.B \-\-json
+Write one JSON object per line (NDJSON):
+.B {"path":...}
+for name matches, or
+.B {"path":...,"line":N,"text":...}
+for content matches.
+Cannot be combined with
+.BR \-\-print0 .
+.TP
+.B \-\-print0
+Terminate records with a NUL byte instead of a newline, for
+.BR "xargs \-0" " and friends."
+Cannot be combined with
+.BR \-\-json .
+.TP
+.B \-\-no\-color
+Disable colour output; the same as
+.BR \-\-color=never .
+.TP
+.B \-\-color " " \fIMODE\fR
+When to colour output:
+.B auto
+(the default, colour only when stdout is a terminal),
+.BR always ,
+or
+.BR never .
+Only the matched part of the name is highlighted.
+.SH EXIT STATUS
+.TP
+.B 0
+At least one match.
+.TP
+.B 1
+The search ran and found nothing; not an error.
+.TP
+.B 2
+Usage error or runtime failure, for example a root that cannot be read.
+.SH ENVIRONMENT
+.TP
+.B NO_COLOR
+When set to a non\-empty value, colour is disabled, whatever
+.B \-\-color
+says.
+.SH EXAMPLES
+.TP
+Find every file with "report" in its name under the current directory:
+.B hyperfinder report
+.TP
+Name match across eight threads, any extension, including hidden files:
+.B hyperfinder \-j 8 \-\-hidden \-\-ext log /var/log
+.TP
+Names ending in .cpp, as a regex:
+.B "hyperfinder \-\-regex '\\.cpp$' src"
+.TP
+Files modified in the last week, largest first is yours to sort:
+.B hyperfinder \-\-newer\-than 7d \-\-min\-size 10k
+.TP
+Grep\-like content search, counting hits instead of printing them:
+.B hyperfinder \-\-content TODO \-\-count .
+.TP
+Feed the results to another command:
+.B "hyperfinder \-\-print0 . | xargs \-0 ls \-lh"
+.SH SEE ALSO
+.BR grep (1),
+.BR find (1)
