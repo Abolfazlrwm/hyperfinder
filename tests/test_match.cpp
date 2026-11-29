@@ -95,7 +95,7 @@ TEST_CASE("utf8CodePointLength: reports the sequence length") {
 
 TEST_CASE("toLowerAscii: folds ASCII and leaves UTF-8 alone") {
     CHECK(toLowerAscii("ABC.txt") == "abc.txt");
-    CHECK(toLowerAscii("café") == "café");      // the é is untouched
+    CHECK(toLowerAscii("café") == "café");  // the é is untouched
     CHECK(toLowerAscii("CAFÉ") == "cafÉ");
     CHECK(toLowerAscii("علی") == "علی");
     CHECK(toLowerAscii("") == "");

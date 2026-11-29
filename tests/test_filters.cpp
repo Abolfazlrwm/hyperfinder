@@ -67,6 +67,7 @@ std::vector<std::string> baseNames(const std::vector<std::string>& paths) {
 // recurses until the path limit), so it is unlinked before the fixture dies.
 struct LinkCleanup {
     fs::path link;
+
     ~LinkCleanup() {
         std::error_code ec;
         fs::remove(link, ec);
@@ -598,15 +599,15 @@ TEST_CASE("Filters: following a directory link terminates and reports no duplica
         // libstdc++ on Windows has no create_directory_symlink, so fall back to
         // a junction there.
 #if defined(_WIN32)
-        const std::string command = "cmd /c mklink /J \"" + link.string() + "\" \"" +
-                                    tree.root().string() + "\" >nul 2>&1";
+        const std::string command =
+            "cmd /c mklink /J \"" + link.string() + "\" \"" + tree.root().string() + "\" >nul 2>&1";
         if (std::system(command.c_str()) != 0 || !fs::exists(link)) {
             std::cout << "[ skip ] follow-symlinks test: cannot create a link here\n";
             return;
         }
 #else
-        std::cout << "[ skip ] follow-symlinks test: cannot create a link here ("
-                  << ec.message() << ")\n";
+        std::cout << "[ skip ] follow-symlinks test: cannot create a link here (" << ec.message()
+                  << ")\n";
         return;
 #endif
     }
@@ -629,8 +630,8 @@ TEST_CASE("Filters: a directory link is not followed by default") {
     fs::create_directory_symlink(tree.root(), link, ec);
     if (ec || !fs::exists(link)) {
 #if defined(_WIN32)
-        const std::string command = "cmd /c mklink /J \"" + link.string() + "\" \"" +
-                                    tree.root().string() + "\" >nul 2>&1";
+        const std::string command =
+            "cmd /c mklink /J \"" + link.string() + "\" \"" + tree.root().string() + "\" >nul 2>&1";
         if (std::system(command.c_str()) != 0 || !fs::exists(link)) {
             std::cout << "[ skip ] no-follow test: cannot create a link here\n";
             return;

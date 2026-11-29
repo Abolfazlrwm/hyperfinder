@@ -1,16 +1,16 @@
 #ifndef HYPERFINDER_THREAD_POOL_H
 #define HYPERFINDER_THREAD_POOL_H
 
-#include <vector>
-#include <queue>
-#include <thread>
-#include <mutex>
 #include <condition_variable>
+#include <cstddef>
 #include <functional>
 #include <future>
-#include <type_traits>
-#include <cstddef>
+#include <mutex>
+#include <queue>
 #include <stdexcept>
+#include <thread>
+#include <type_traits>
+#include <vector>
 
 namespace hyperfinder {
 
@@ -54,9 +54,9 @@ private:
     std::queue<std::function<void()>> tasks;
 
     std::mutex queue_mutex;
-    std::condition_variable condition;        // signalled when work is queued
-    std::condition_variable idle_condition;   // signalled when the pool drains
-    std::size_t active_tasks = 0;             // queued + currently running
+    std::condition_variable condition;       // signalled when work is queued
+    std::condition_variable idle_condition;  // signalled when the pool drains
+    std::size_t active_tasks = 0;            // queued + currently running
     bool stop;
 };
 
@@ -65,8 +65,7 @@ auto ThreadPool::enqueue(F&& f, Args&&... args) -> std::future<std::invoke_resul
     using return_type = std::invoke_result_t<F, Args...>;
 
     auto task = std::make_shared<std::packaged_task<return_type()>>(
-        std::bind(std::forward<F>(f), std::forward<Args>(args)...)
-    );
+        std::bind(std::forward<F>(f), std::forward<Args>(args)...));
 
     std::future<return_type> res = task->get_future();
     {

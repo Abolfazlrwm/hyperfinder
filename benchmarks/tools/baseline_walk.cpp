@@ -88,7 +88,8 @@ int main(int argc, char** argv) {
     }
 
     const double elapsed =
-        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started)
+            .count();
 
     std::fwrite(output.data(), 1, output.size(), stdout);
     std::fprintf(stderr, "%zu matches, %zu files, %zu directories scanned in %.1f ms\n", matches,

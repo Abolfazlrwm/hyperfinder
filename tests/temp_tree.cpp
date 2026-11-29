@@ -1,8 +1,8 @@
 #include "temp_tree.hpp"
 
 #include <atomic>
-#include <chrono>
 #include <cctype>
+#include <chrono>
 #include <fstream>
 #include <stdexcept>
 #include <system_error>
@@ -52,8 +52,9 @@ fs::path TempTree::makeFile(const std::string& relative, const std::string& cont
 
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);
-    if (ec) throw std::runtime_error("cannot create " + path.parent_path().string() + ": " +
-                                     ec.message());
+    if (ec)
+        throw std::runtime_error("cannot create " + path.parent_path().string() + ": " +
+                                 ec.message());
 
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     if (!out) throw std::runtime_error("cannot write " + path.string());
@@ -66,8 +67,8 @@ fs::path TempTree::makeFile(const std::string& relative, const std::string& cont
 std::size_t TempTree::countFiles() const {
     std::size_t total = 0;
     std::error_code ec;
-    for (fs::recursive_directory_iterator it(root_, fs::directory_options::skip_permission_denied,
-                                             ec),
+    for (fs::recursive_directory_iterator
+             it(root_, fs::directory_options::skip_permission_denied, ec),
          end;
          it != end;) {
         if (ec) break;

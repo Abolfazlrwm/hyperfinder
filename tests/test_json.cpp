@@ -21,7 +21,9 @@ TEST_CASE("jsonEscape escapes control characters") {
     CHECK(jsonEscape("a\rb") == "a\\rb");
     CHECK(jsonEscape("a\tb") == "a\\tb");
     // A control character without a short escape uses \u00XX.
-    CHECK(jsonEscape(std::string("a\x01" "b", 3)) == "a\\u0001b");
+    CHECK(jsonEscape(std::string("a\x01"
+                                 "b",
+                                 3)) == "a\\u0001b");
 }
 
 TEST_CASE("jsonEscape leaves valid UTF-8 unchanged") {
@@ -31,7 +33,9 @@ TEST_CASE("jsonEscape leaves valid UTF-8 unchanged") {
 
 TEST_CASE("jsonEscape replaces an invalid byte with U+FFFD") {
     // 0xFF is never a valid UTF-8 lead byte.
-    CHECK(jsonEscape(std::string("a\xff" "b", 3)) == "a\\ufffdb");
+    CHECK(jsonEscape(std::string("a\xff"
+                                 "b",
+                                 3)) == "a\\ufffdb");
 }
 
 TEST_CASE("jsonEscape rejects an overlong encoding") {

@@ -11,7 +11,8 @@ namespace {
 // The command line always carries the program name at index 0.
 hyperfinder::ParseResult parse(std::initializer_list<const char*> arguments) {
     std::vector<std::string> args{"hyperfinder"};
-    for (const char* argument : arguments) args.emplace_back(argument);
+    for (const char* argument : arguments)
+        args.emplace_back(argument);
     return hyperfinder::parseArguments(args);
 }
 

@@ -1,5 +1,5 @@
-#include "doctest/doctest.h"
 #include <hyperfinder/thread_pool.h>
+#include "doctest/doctest.h"
 
 #include <atomic>
 #include <stdexcept>
@@ -25,9 +25,8 @@ TEST_CASE("ThreadPool: waitIdle waits for tasks spawned by tasks") {
     // A task that spawns a task that spawns a task. The counter must stay
     // non-zero while any descendant is still pending.
     pool.enqueue([&pool, &completed] {
-        pool.enqueue([&pool, &completed] {
-            pool.enqueue([&completed] { completed.fetch_add(1); });
-        });
+        pool.enqueue(
+            [&pool, &completed] { pool.enqueue([&completed] { completed.fetch_add(1); }); });
     });
 
     pool.waitIdle();

@@ -43,7 +43,7 @@ double medianMs(std::vector<double> samples) {
     return (samples[middle - 1] + samples[middle]) / 2.0;
 }
 
-template <typename PerEntry>
+template<typename PerEntry>
 void walkWithIterator(const fs::path& root, PerEntry per_entry) {
     std::error_code ec;
     fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec);
@@ -78,9 +78,9 @@ void walkWithFindEx(const fs::path& root) {
         WIN32_FIND_DATAW data;
         // FIND_FIRST_EX_LARGE_FETCH asks the provider for a bigger buffer, which
         // cuts the number of round trips for a directory with many entries.
-        HANDLE handle = ::FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data,
-                                           FindExSearchNameMatch, nullptr,
-                                           FIND_FIRST_EX_LARGE_FETCH);
+        HANDLE handle =
+            ::FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data, FindExSearchNameMatch,
+                               nullptr, FIND_FIRST_EX_LARGE_FETCH);
         if (handle == INVALID_HANDLE_VALUE) continue;
 
         do {
@@ -155,7 +155,8 @@ int main(int argc, char** argv) {
         }
 
         last_count = g_sink - sink_before;
-        samples.push_back(std::chrono::duration<double, std::milli>(Clock::now() - started).count());
+        samples.push_back(
+            std::chrono::duration<double, std::milli>(Clock::now() - started).count());
     }
 
     const double median = medianMs(samples);
