@@ -2,7 +2,7 @@
 
 <p align="center"><img src="assets/banner.png" alt="hyperfinder banner" width="100%"></p>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/Abolfazlrwm/hyperfinder/ci.yml?branch=main&label=CI&labelColor=1a1b26)](https://github.com/Abolfazlrwm/hyperfinder/actions) [![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat&logo=cplusplus&labelColor=1a1b26)](https://en.cppreference.com) [![License: MIT](https://img.shields.io/badge/License-MIT-3fb950?style=flat&labelColor=1a1b26)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/Abolfazlrwm/hyperfinder/ci.yml?branch=main&label=CI&labelColor=1a1b26)](https://github.com/Abolfazlrwm/hyperfinder/actions) [![CodeQL](https://img.shields.io/github/actions/workflow/status/Abolfazlrwm/hyperfinder/codeql.yml?branch=main&label=CodeQL&labelColor=1a1b26)](https://github.com/Abolfazlrwm/hyperfinder/actions/workflows/codeql.yml) [![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat&logo=cplusplus&labelColor=1a1b26)](https://en.cppreference.com) [![License: MIT](https://img.shields.io/badge/License-MIT-3fb950?style=flat&labelColor=1a1b26)](LICENSE)
 
 A multi-threaded command-line file finder in **C++17**.
 
@@ -27,6 +27,7 @@ walking it sequentially.
 - Exit codes that distinguish "no match" from "could not run"
 - UTF-8 paths, arguments and file contents, including on Windows
 - Colour on a terminal, plain text everywhere else
+- A man page and shell completions for bash, zsh and fish, installed on Unix
 
 ## Build
 
@@ -75,10 +76,10 @@ ctest --test-dir build --output-on-failure
 
 Every tagged release carries archives for Linux, macOS and Windows on the
 [Releases](https://github.com/Abolfazlrwm/hyperfinder/releases) page: the
-executable, this README and the license, plus a `SHA256SUMS` file that covers
-every archive. The archives are built and tested by CI before they are
-published, so a release tag means the binaries in it passed the same suite as
-the source.
+executable, this README, the license, the man page and the shell completions,
+plus a `SHA256SUMS` file that covers every archive. The archives are built and
+tested by CI before they are published, so a release tag means the binaries in
+it passed the same suite as the source.
 
 ### Install
 
@@ -94,6 +95,11 @@ project can use the library directly:
 find_package(hyperfinder REQUIRED)
 target_link_libraries(app PRIVATE hyperfinder::core)
 ```
+
+On Unix the install also places `man hyperfinder` (every flag, the exit codes,
+`NO_COLOR` and examples) and completions for bash, zsh and fish under the
+usual `share/` paths, so new flags complete and document themselves without
+looking anything up.
 
 ## Usage
 
