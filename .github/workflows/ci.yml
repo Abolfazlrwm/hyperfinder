@@ -104,6 +104,25 @@ jobs:
         if: always()
         run: cat report.txt
 
+  format:
+    # The sources must come out of clang-format clean, so a formatting-only
+    # diff cannot hide inside a functional pull request. The version is pinned
+    # because layout rules drift between clang-format releases.
+    name: Formatting (clang-format 18)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the pinned clang-format
+        run: pipx install "clang-format==18.1.8"
+
+      - name: Check formatting
+        run: >-
+          find src include tests benchmarks
+          \( -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \)
+          | sort | xargs clang-format --dry-run --Werror
+
   sanitizers:
     name: Linux ${{ matrix.preset }}
     runs-on: ubuntu-latest
