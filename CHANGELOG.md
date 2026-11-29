@@ -5,6 +5,27 @@ the JSON shape are stable; breaking changes, if they ever happen, land in a
 2.0 and are called out here. The CMake package uses SameMajorVersion, so a
 consumer asking for 1.x never silently gets 2.x.
 
+## [1.2.0] - 2026-11-26
+
+### Added
+
+- A man page (`man hyperfinder` after install) covering every flag, the exit
+  codes, `NO_COLOR` and examples, plus shell completions for bash, zsh and
+  fish. CMake installs them under the usual `share/` paths on Unix, and the
+  release archives carry them next to the executable.
+- CodeQL static analysis on pushes and pull requests to main, and weekly.
+- A CI job that keeps the sources clang-format clean (pinned to 18.1.8, the
+  version the tree is formatted with).
+
+### Changed
+
+- `.clang-format` now describes the style the sources actually use - short
+  early-return ifs on one line, case labels indented under their switch,
+  arguments packed onto as few lines as fit - instead of rules the code never
+  followed; one formatter pass over the tree made the two agree.
+- The release archives also carry the man page and the completions, so a
+  downloaded binary documents and completes itself.
+
 ## [1.1.0] - 2026-11-26
 
 ### Added
