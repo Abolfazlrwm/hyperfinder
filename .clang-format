@@ -33,12 +33,20 @@ IncludeCategories:
 
 # Functions
 AllowShortFunctionsOnASingleLine: InlineOnly
-AllowShortIfStatementsOnASingleLine: Never
+# Early returns and continues stay on one line: "if (bad) return {};" reads
+# like one sentence, and the codebase uses that shape consistently. A short if
+# WITH an else goes back to two lines. Spelled "true" rather than the newer
+# "WithoutShortIf" so every clang-format from 18 on reads the same file.
+AllowShortIfStatementsOnASingleLine: true
 AllowShortLoopsOnASingleLine: false
 AllowShortLambdasOnASingleLine: Inline
 AlwaysBreakTemplateDeclarations: Yes
-BinPackArguments: false
-BinPackParameters: false
+# Arguments and parameters pack onto as few lines as fit, the way the existing
+# calls are laid out, instead of one-per-line.
+BinPackArguments: true
+BinPackParameters: true
+# `case:` labels sit one level under `switch`, not flush with it.
+IndentCaseLabels: true
 SeparateDefinitionBlocks: Always
 SpaceAfterTemplateKeyword: false
 SpaceBeforeCpp11BracedList: false

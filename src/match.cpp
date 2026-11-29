@@ -22,18 +22,18 @@ std::string toLowerAscii(std::string_view value) {
 }
 
 std::size_t utf8CodePointLength(unsigned char lead) {
-    if (lead < 0x80) return 1;                 // ASCII
-    if ((lead & 0xE0) == 0xC0) return 2;       // 110xxxxx
-    if ((lead & 0xF0) == 0xE0) return 3;       // 1110xxxx
-    if ((lead & 0xF8) == 0xF0) return 4;       // 11110xxx
-    return 1;                                  // invalid lead: consume one byte
+    if (lead < 0x80) return 1;            // ASCII
+    if ((lead & 0xE0) == 0xC0) return 2;  // 110xxxxx
+    if ((lead & 0xF0) == 0xE0) return 3;  // 1110xxxx
+    if ((lead & 0xF8) == 0xF0) return 4;  // 11110xxx
+    return 1;                             // invalid lead: consume one byte
 }
 
 bool globMatch(std::string_view pattern, std::string_view name) {
-    std::size_t p = 0;                            // read position in pattern
-    std::size_t n = 0;                            // read position in name
-    std::size_t star_p = kNoStar;                 // position of the last '*'
-    std::size_t star_n = 0;                       // name position it has consumed up to
+    std::size_t p = 0;             // read position in pattern
+    std::size_t n = 0;             // read position in name
+    std::size_t star_p = kNoStar;  // position of the last '*'
+    std::size_t star_n = 0;        // name position it has consumed up to
 
     while (n < name.size()) {
         if (p < pattern.size()) {
@@ -79,7 +79,8 @@ bool globMatch(std::string_view pattern, std::string_view name) {
     }
 
     // Trailing stars in the pattern can match the empty remainder.
-    while (p < pattern.size() && pattern[p] == '*') ++p;
+    while (p < pattern.size() && pattern[p] == '*')
+        ++p;
 
     return p == pattern.size();
 }

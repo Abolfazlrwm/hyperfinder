@@ -16,8 +16,8 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <windows.h>
 #include <shellapi.h>
+#include <windows.h>
 #endif
 
 namespace {
@@ -102,7 +102,8 @@ int main() {
     std::vector<std::string> args;
     if (argv != nullptr) {
         args.reserve(static_cast<std::size_t>(argc));
-        for (int i = 0; i < argc; ++i) args.push_back(wideToUtf8(argv[i]));
+        for (int i = 0; i < argc; ++i)
+            args.push_back(wideToUtf8(argv[i]));
         ::LocalFree(argv);
     }
     if (args.empty()) args.emplace_back("hyperfinder");

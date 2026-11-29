@@ -202,8 +202,8 @@ std::string parseNewerThan(const std::string& text, bool& enabled, std::chrono::
             return "--newer-than unit must be one of s, m, h, d, w (got '" +
                    std::string(1, text[i]) + "')";
     }
-    if (value > static_cast<std::uintmax_t>(std::numeric_limits<std::int64_t>::max()) /
-                    seconds_per_unit) {
+    if (value >
+        static_cast<std::uintmax_t>(std::numeric_limits<std::int64_t>::max()) / seconds_per_unit) {
         return "--newer-than '" + text + "' is too large";
     }
     enabled = true;
@@ -248,8 +248,8 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     // the PATH to search, because the name query is usually omitted then.
     app.add_option("args", positional, "NAME-QUERY [PATH], or just [PATH] with --content");
 
-    auto* threads_option = app.add_option(
-        "-j,--threads", threads, "Worker threads; 0 means one per hardware thread");
+    auto* threads_option =
+        app.add_option("-j,--threads", threads, "Worker threads; 0 means one per hardware thread");
     threads_option->capture_default_str();
 
     // -i is the default, so it exists only so that a script can state its
@@ -263,19 +263,17 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
 
     // The query can be a substring (default), a glob, or a regex, but never two
     // at once; the two flags reject each other.
-    auto* glob_option =
-        app.add_flag("--glob", glob_flag,
-                     "Treat the query as a glob (* and ? wildcards), not a substring");
+    auto* glob_option = app.add_flag(
+        "--glob", glob_flag, "Treat the query as a glob (* and ? wildcards), not a substring");
     auto* regex_option =
         app.add_flag("--regex", regex_flag,
                      "Treat the query as a regular expression (matched against the file name)");
     glob_option->excludes(regex_option);
     regex_option->excludes(glob_option);
 
-    app.add_option(
-        "--max-depth", max_depth,
-        "Levels of directories to descend; 0 = the entries directly inside the "
-        "root only (default: unlimited)");
+    app.add_option("--max-depth", max_depth,
+                   "Levels of directories to descend; 0 = the entries directly inside the "
+                   "root only (default: unlimited)");
 
     // expected(1) makes the option take exactly one value per occurrence,
     // instead of greedily swallowing the query and the path that follow it.
@@ -314,25 +312,22 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     app.add_flag("--follow-symlinks", follow_symlinks,
                  "Follow directory symlinks (cycles are detected and skipped)");
 
-    app.add_flag("--count", count_only,
-                 "Print only the number of matches to stdout");
+    app.add_flag("--count", count_only, "Print only the number of matches to stdout");
 
     // Machine-readable output. The two formats are mutually exclusive: NDJSON is
     // newline-delimited and --print0 is NUL-delimited.
     auto* json_option =
         app.add_flag("--json", json_flag, "Write one JSON object per line (NDJSON)");
-    auto* print0_option =
-        app.add_flag("--print0", print0_flag,
-                     "Terminate records with NUL instead of a newline (for xargs -0)");
+    auto* print0_option = app.add_flag(
+        "--print0", print0_flag, "Terminate records with NUL instead of a newline (for xargs -0)");
     json_option->excludes(print0_option);
     print0_option->excludes(json_option);
 
-    auto* no_color_option = app.add_flag("--no-color", no_color,
-                                         "Disable colour output (same as --color=never)");
+    auto* no_color_option =
+        app.add_flag("--no-color", no_color, "Disable colour output (same as --color=never)");
     auto* color_option =
-        app.add_option("--color", color_str,
-                       "When to colour output: auto, always, or never")
-        ->capture_default_str();
+        app.add_option("--color", color_str, "When to colour output: auto, always, or never")
+            ->capture_default_str();
     no_color_option->excludes(color_option);
 
     // CLI11 wants argv-style input with the program name at index 0, which is
@@ -341,7 +336,8 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     if (owned.empty()) owned.emplace_back("hyperfinder");
     std::vector<const char*> argv;
     argv.reserve(owned.size());
-    for (const std::string& arg : owned) argv.push_back(arg.c_str());
+    for (const std::string& arg : owned)
+        argv.push_back(arg.c_str());
 
     try {
         app.parse(static_cast<int>(argv.size()), argv.data());

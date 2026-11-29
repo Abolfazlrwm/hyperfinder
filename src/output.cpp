@@ -74,8 +74,7 @@ std::string formatDuration(double seconds) {
 // depends on the match mode: a literal substring, the whole name for a glob
 // (the pattern describes the entire name), or the span a regex search found.
 // `pattern` is the compiled regex in regex mode and null otherwise.
-std::string highlight(const std::string& path, const Options& options,
-                      const std::regex* pattern) {
+std::string highlight(const std::string& path, const Options& options, const std::regex* pattern) {
     const std::size_t separator = path.find_last_of("/\\");
     const std::size_t name_start = separator == std::string::npos ? 0 : separator + 1;
     const std::string name = path.substr(name_start);
@@ -100,8 +99,7 @@ std::string highlight(const std::string& path, const Options& options,
         default: {
             // Folding is ASCII-only, so it preserves byte length and the offsets
             // found in the folded copy are valid in the original.
-            const std::string haystack =
-                options.ignore_case ? toLowerAscii(name) : name;
+            const std::string haystack = options.ignore_case ? toLowerAscii(name) : name;
             const std::string needle =
                 options.ignore_case ? toLowerAscii(options.query) : options.query;
             if (needle.empty()) return path;
@@ -131,7 +129,8 @@ std::string highlight(const std::string& path, const Options& options,
 // case the line is printed plain.
 std::string highlightContent(const std::string& text, const Options& options) {
     const std::string haystack = options.ignore_case ? toLowerAscii(text) : text;
-    const std::string needle = options.ignore_case ? toLowerAscii(options.content) : options.content;
+    const std::string needle =
+        options.ignore_case ? toLowerAscii(options.content) : options.content;
     if (needle.empty()) return text;
 
     const std::size_t position = haystack.find(needle);
@@ -190,8 +189,8 @@ void writeMatches(const std::vector<std::string>& matches, const Options& option
     if (color && options.match_mode == MatchMode::Regex) {
         try {
             pattern = std::regex(options.query, options.ignore_case
-                                                   ? std::regex::ECMAScript | std::regex::icase
-                                                   : std::regex::ECMAScript);
+                                                    ? std::regex::ECMAScript | std::regex::icase
+                                                    : std::regex::ECMAScript);
             compiled = &pattern;
         } catch (const std::regex_error&) {
             compiled = nullptr;
@@ -297,8 +296,8 @@ void writeSummary(const SearchStats& stats, std::size_t match_count) {
     }
     std::cerr << plural(static_cast<std::uint64_t>(match_count), "match", "matches") << ", "
               << plural(stats.files_scanned, "file", "files") << ", "
-              << plural(stats.directories_scanned, "directory", "directories")
-              << " scanned in " << formatDuration(stats.elapsed_seconds) << "\n";
+              << plural(stats.directories_scanned, "directory", "directories") << " scanned in "
+              << formatDuration(stats.elapsed_seconds) << "\n";
 }
 
 }  // namespace hyperfinder

@@ -15,8 +15,8 @@ std::vector<std::string> referenceMatches(const std::filesystem::path& root,
     std::vector<std::string> found;
 
     std::error_code ec;
-    for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied,
-                                             ec),
+    for (fs::recursive_directory_iterator
+             it(root, fs::directory_options::skip_permission_denied, ec),
          end;
          it != end;) {
         if (ec) break;

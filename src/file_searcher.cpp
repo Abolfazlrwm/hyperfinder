@@ -32,8 +32,8 @@ namespace fs = std::filesystem;
 #if defined(_WIN32)
 std::string wideToUtf8(const wchar_t* text, std::size_t length) {
     if (length == 0) return {};
-    const int needed = ::WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(length), nullptr,
-                                             0, nullptr, nullptr);
+    const int needed = ::WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(length), nullptr, 0,
+                                             nullptr, nullptr);
     if (needed <= 0) return {};
     std::string out(static_cast<std::size_t>(needed), '\0');
     ::WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(length), out.data(), needed, nullptr,
@@ -52,9 +52,8 @@ std::string wideToUtf8(const wchar_t* text, std::size_t length) {
 std::string canonicalKey(const fs::path& directory) {
 #if defined(_WIN32)
     const HANDLE handle =
-        ::CreateFileW(directory.c_str(), 0,
-                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                      OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        ::CreateFileW(directory.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                      nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
     if (handle != INVALID_HANDLE_VALUE) {
         std::wstring buffer(32768, L'\0');
         const DWORD length =
@@ -225,7 +224,8 @@ std::string truncateLine(std::string_view line, std::size_t max) {
     std::size_t cut = max;
     // Back off while the byte at the cut is a continuation byte (10xxxxxx), so
     // the ellipsis never lands inside a multi-byte sequence.
-    while (cut > 0 && (static_cast<unsigned char>(line[cut]) & 0xC0) == 0x80) --cut;
+    while (cut > 0 && (static_cast<unsigned char>(line[cut]) & 0xC0) == 0x80)
+        --cut;
     std::string out(line.substr(0, cut));
     out += "...";
     return out;
@@ -245,8 +245,8 @@ FileSearcher::FileSearcher(Options opts)
       // error with exit code 2.
       regex_(match_mode_ == MatchMode::Regex
                  ? std::regex(options.query, options.ignore_case
-                                                       ? std::regex::ECMAScript | std::regex::icase
-                                                       : std::regex::ECMAScript)
+                                                 ? std::regex::ECMAScript | std::regex::icase
+                                                 : std::regex::ECMAScript)
                  : std::regex()),
       rootPath(fs::u8path(options.root)),
       content_needle_(options.ignore_case ? toLowerAscii(options.content) : options.content),
@@ -263,10 +263,10 @@ FileSearcher::FileSearcher(Options opts)
                                             options.newer_than_date);
             }
         } else {
-            cutoff_seconds_ =
-                std::chrono::duration_cast<std::chrono::seconds>(
-                    fs::file_time_type::clock::now().time_since_epoch()).count() -
-                options.newer_than.count();
+            cutoff_seconds_ = std::chrono::duration_cast<std::chrono::seconds>(
+                                  fs::file_time_type::clock::now().time_since_epoch())
+                                  .count() -
+                              options.newer_than.count();
         }
         has_cutoff_ = true;
     }
@@ -283,7 +283,8 @@ FileSearcher::FileSearcher(const std::string& q, const fs::path& root)
           opts.query = q;
           opts.root = root.u8string();
           return opts;
-      }()) {}
+      }()) {
+}
 
 bool FileSearcher::nameMatches(std::string_view filename) const {
     switch (match_mode_) {
@@ -292,8 +293,9 @@ bool FileSearcher::nameMatches(std::string_view filename) const {
             // name: the copy was one heap allocation per file, which is the
             // single most frequent allocation in a scan. `query` is already
             // folded once in the constructor.
-            return options.ignore_case ? findAsciiCaseInsensitive(filename, query) != std::string::npos
-                                       : filename.find(query) != std::string::npos;
+            return options.ignore_case
+                     ? findAsciiCaseInsensitive(filename, query) != std::string::npos
+                     : filename.find(query) != std::string::npos;
 
         case MatchMode::Glob: {
             // Fold both sides when case-insensitive; globMatch is byte-wise, so the
@@ -319,8 +321,8 @@ bool FileSearcher::nameMatches(std::string_view filename) const {
 bool FileSearcher::passesSizeAndTime(const EntryRecord& entry) {
     // A stat is only taken for a filter that is actually in use, and never when
     // the enumerator already returned the value.
-    const bool size_filter = options.min_size > 0 ||
-                             options.max_size != std::numeric_limits<std::uintmax_t>::max();
+    const bool size_filter =
+        options.min_size > 0 || options.max_size != std::numeric_limits<std::uintmax_t>::max();
     if (size_filter) {
         std::uintmax_t size = entry.size;
         if (!entry.metadata_known) {
@@ -392,10 +394,9 @@ void FileSearcher::scanContent(const fs::path& path) {
         // CRLF: the CR belongs to the line terminator, not the text.
         if (!view.empty() && view.back() == '\r') view.remove_suffix(1);
 
-        const bool hit = options.ignore_case
-                             ? findAsciiCaseInsensitive(view, content_needle_) !=
-                                   std::string_view::npos
-                             : view.find(options.content) != std::string_view::npos;
+        const bool hit = options.ignore_case ? findAsciiCaseInsensitive(view, content_needle_) !=
+                                                   std::string_view::npos
+                                             : view.find(options.content) != std::string_view::npos;
         if (hit) {
             ContentMatch match;
             match.path = path.u8string();
@@ -421,8 +422,8 @@ void FileSearcher::scanContent(const fs::path& path) {
         const char* p = data;
         const char* const end = data + count;
         while (p < end) {
-            const auto* nl = static_cast<const char*>(
-                std::memchr(p, '\n', static_cast<std::size_t>(end - p)));
+            const auto* nl =
+                static_cast<const char*>(std::memchr(p, '\n', static_cast<std::size_t>(end - p)));
             if (nl == nullptr) {
                 line.append(p, static_cast<std::size_t>(end - p));
                 break;
@@ -476,8 +477,7 @@ void FileSearcher::considerEntry(const EntryRecord& entry, std::size_t depth,
                                  std::vector<std::string>& found) {
     // Hidden and excluded entries are pruned before anything else: not counted,
     // not reported, and a directory among them is never enqueued as a task.
-    if ((!options.include_hidden && entry.hidden) ||
-        matchesAnyGlob(entry.name, options.exclude)) {
+    if ((!options.include_hidden && entry.hidden) || matchesAnyGlob(entry.name, options.exclude)) {
         return;
     }
 
@@ -542,9 +542,9 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
     pattern.push_back(L'*');
 
     WIN32_FIND_DATAW data;
-    const HANDLE handle = ::FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data,
-                                             FindExSearchNameMatch, nullptr,
-                                             FIND_FIRST_EX_LARGE_FETCH);
+    const HANDLE handle =
+        ::FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data, FindExSearchNameMatch, nullptr,
+                           FIND_FIRST_EX_LARGE_FETCH);
     if (handle == INVALID_HANDLE_VALUE) {
         // An empty directory is not a failure: the provider reports "no files"
         // for it. Anything else - a path past MAX_PATH, a directory removed
@@ -721,8 +721,8 @@ void FileSearcher::search() {
                   return a.line < b.line;
               });
 
-    elapsedSeconds.store(std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
-                             .count());
+    elapsedSeconds.store(
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
 }
 
 const std::vector<std::string>& FileSearcher::results() const noexcept {
