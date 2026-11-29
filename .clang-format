@@ -22,6 +22,11 @@ PointerAlignment: Left
 SortIncludes: CaseSensitive
 IncludeBlocks: Preserve
 IncludeCategories:
+  # windows.h must stay ahead of every other Windows header: shellapi.h and
+  # friends are parsed on top of the base types it declares, and the plain
+  # alphabetical sort would put shellapi.h first and break the MSVC build.
+  - Regex: '^<windows\.h>'
+    Priority: 0
   - Regex: '^<.*\.h>'
     Priority: 1
   - Regex: '^<.*>'
