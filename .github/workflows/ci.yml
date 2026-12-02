@@ -123,6 +123,23 @@ jobs:
           \( -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \)
           | sort | xargs clang-format --dry-run --Werror
 
+  docker:
+    # Keeps the Dockerfile honest: it has to build, and the binary inside has
+    # to run, on every push - not only on release days.
+    name: Container image
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the image
+        run: docker build -t hyperfinder:ci .
+
+      - name: Smoke-run inside the container
+        run: |
+          docker run --rm hyperfinder:ci --version
+          docker run --rm -v "$PWD:/scan:ro" hyperfinder:ci --count hyperfinder /scan
+
   sanitizers:
     name: Linux ${{ matrix.preset }}
     runs-on: ubuntu-latest
