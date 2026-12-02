@@ -18,9 +18,11 @@ consumer asking for 1.x never silently gets 2.x.
   result - lines, JSON `path` fields and content hits - comes out absolute
   without converting per result.
 - A container image published to GHCR with every release
-  (`ghcr.io/abolfazlrwm/hyperfinder`), built in a multi-stage Dockerfile,
-  smoke-run in CI on every push, gated by a trivy scan on critical and high
-  findings, and accompanied by an SPDX SBOM release asset.
+  (`ghcr.io/abolfazlrwm/hyperfinder`): the binary is linked statically against
+  musl and the runtime stage is an empty base, so the shipped image contains
+  no packages at all. The build is smoke-run in CI on every push, gated by a
+  trivy scan on critical and high findings, and accompanied by an SPDX SBOM
+  release asset.
 - `docs/ARCHITECTURE.md`, a map of the scan pipeline, the threading model and
   the platform handling, and `docs/FAQ.md`.
 
