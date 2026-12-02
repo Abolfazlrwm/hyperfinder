@@ -169,10 +169,12 @@ hyperfinder_cli_test(cli_max_results_zero_means_unlimited
     STDOUT_EXACT 7)
 
 # --absolute anchors the scan at the absolute root, so the printed paths start
-# with the fixture directory instead of repeating it as given.
+# with the fixture directory. The searcher prints native separators
+# (make_preferred at the root), so the expected prefix accepts either one.
+string(REPLACE "/" "[/\\\\]" cli_absolute_prefix "${HYPERFINDER_CLI_FIXTURE}")
 hyperfinder_cli_test(cli_absolute_prints_full_paths
     CODE 0 ARGS --absolute|--glob|a.txt|${HYPERFINDER_CLI_FIXTURE}
-    STDOUT "${HYPERFINDER_CLI_FIXTURE}/a\\.txt")
+    STDOUT "${cli_absolute_prefix}[/\\\\]a\\.txt")
 
 hyperfinder_cli_test(cli_ext
     CODE 0 ARGS --count|--ext|log|.|${HYPERFINDER_CLI_FIXTURE}
