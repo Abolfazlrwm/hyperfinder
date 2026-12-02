@@ -5,6 +5,25 @@ the JSON shape are stable; breaking changes, if they ever happen, land in a
 2.0 and are called out here. The CMake package uses SameMajorVersion, so a
 consumer asking for 1.x never silently gets 2.x.
 
+## [1.3.0] - 2026-11-29
+
+### Added
+
+- `--max-results N`: the walk stops cooperatively as soon as N matches are
+  recorded, so a limit over a huge tree ends the scan early instead of
+  scanning everything and truncating afterwards. Name-mode output stays
+  exactly at the limit; in content mode the limit counts matching files and
+  never splits a file's lines.
+- `--absolute`: report absolute paths. The root is resolved once, so every
+  result - lines, JSON `path` fields and content hits - comes out absolute
+  without converting per result.
+- A container image published to GHCR with every release
+  (`ghcr.io/abolfazlrwm/hyperfinder`), built in a multi-stage Dockerfile,
+  smoke-run in CI on every push, gated by a trivy scan on critical and high
+  findings, and accompanied by an SPDX SBOM release asset.
+- `docs/ARCHITECTURE.md`, a map of the scan pipeline, the threading model and
+  the platform handling, and `docs/FAQ.md`.
+
 ## [1.2.0] - 2026-11-26
 
 ### Added
