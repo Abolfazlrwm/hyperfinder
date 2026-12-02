@@ -1,11 +1,11 @@
 # The build only needs the sources and the CMake project files; everything
-# else is noise that changes the build cache for no reason.
+# else is noise that changes the build cache for no reason. docs/ stays in the
+# context: the image copies the man page and the completions out of it.
 .git
 .github
 build/
 build-*/
 dist/
-docs/
 benchmarks/
 assets/
 *.md
