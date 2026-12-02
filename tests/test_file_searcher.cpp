@@ -14,6 +14,7 @@ using hf_test::describeDifference;
 using hf_test::padded;
 using hf_test::TempTree;
 using hyperfinder::FileSearcher;
+using hyperfinder::Options;
 using hyperfinder::SearchStats;
 
 namespace fs = std::filesystem;
@@ -108,6 +109,60 @@ TEST_CASE("FileSearcher: an empty directory yields no results") {
     CHECK(searcher.results().empty());
     CHECK(searcher.stats().files_scanned == 0);
     CHECK(searcher.stats().directories_scanned == 1);
+}
+
+TEST_CASE("FileSearcher: --max-results stops the scan at the limit") {
+    TempTree tree("max_results");
+    buildReferenceTree(tree);  // 64 x 40 = 2560 matches
+
+    Options options;
+    options.query = "target";
+    options.root = tree.root().u8string();
+    options.max_results = 5;
+    FileSearcher searcher(options);
+    searcher.search();
+
+    // The walk stops cooperatively and the merge truncates in-flight
+    // overshoot, so the count is exact even though discovery order varies.
+    REQUIRE(searcher.results().size() == 5);
+    for (const std::string& path : searcher.results())
+        CHECK(path.find("target") != std::string::npos);
+}
+
+TEST_CASE("FileSearcher: --max-results ends the content scan early too") {
+    TempTree tree("max_results_content");
+    for (int i = 0; i < 12; ++i)
+        tree.makeFile("log" + padded(i, 2) + ".txt", "needle inside\nplain line\n");
+
+    Options options;
+    options.content = "needle";
+    options.root = tree.root().u8string();
+    options.max_results = 3;
+    FileSearcher searcher(options);
+    searcher.search();
+
+    // In content mode the limit counts matching files. Files already being
+    // read when the flag goes up may still land, so the count sits between
+    // the limit and the full tree; it must never be the whole tree.
+    CHECK(searcher.results().size() >= 3);
+    CHECK(searcher.results().size() < 12);
+    // Every matching file contributed its one matching line.
+    CHECK(searcher.contentMatches().size() == searcher.results().size());
+}
+
+TEST_CASE("FileSearcher: --absolute reports absolute paths") {
+    TempTree tree("absolute");
+    tree.makeFile("here/target.txt");
+
+    Options options;
+    options.query = "target";
+    options.root = tree.root().u8string();
+    options.absolute_path = true;
+    FileSearcher searcher(options);
+    searcher.search();
+
+    REQUIRE(searcher.results().size() == 1);
+    CHECK(fs::path(searcher.results()[0]).is_absolute());
 }
 
 TEST_CASE("FileSearcher: a root that is not a directory is an error") {

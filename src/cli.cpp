@@ -229,6 +229,8 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     bool glob_flag = false;
     bool regex_flag = false;
     std::size_t max_depth = kUnlimitedDepth;
+    std::size_t max_results = 0;
+    bool absolute_flag = false;
     std::vector<std::string> exclude;
     std::vector<std::string> extensions;
     bool include_hidden = false;
@@ -275,6 +277,12 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
                    "Levels of directories to descend; 0 = the entries directly inside the "
                    "root only (default: unlimited)");
 
+    // Cooperative early exit, not a post-hoc truncation: the walk stops
+    // spending work the moment the limit is reached.
+    auto* max_results_option = app.add_option(
+        "--max-results", max_results, "Stop after this many matches; 0 means no limit (default)");
+    max_results_option->capture_default_str();
+
     // expected(1) makes the option take exactly one value per occurrence,
     // instead of greedily swallowing the query and the path that follow it.
     // allow_extra_args(false) is required on top: CLI11 turns it on by default
@@ -311,6 +319,9 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
 
     app.add_flag("--follow-symlinks", follow_symlinks,
                  "Follow directory symlinks (cycles are detected and skipped)");
+
+    app.add_flag("--absolute", absolute_flag,
+                 "Print absolute paths instead of paths under the search root");
 
     app.add_flag("--count", count_only, "Print only the number of matches to stdout");
 
@@ -457,6 +468,8 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     result.options.include_hidden = include_hidden;
     result.options.follow_symlinks = follow_symlinks;
     result.options.count_only = count_only;
+    result.options.max_results = max_results;
+    result.options.absolute_path = absolute_flag;
     if (json_flag) {
         result.options.output_format = hyperfinder::OutputFormat::Json;
     } else if (print0_flag) {

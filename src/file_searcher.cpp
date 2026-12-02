@@ -271,6 +271,16 @@ FileSearcher::FileSearcher(Options opts)
         has_cutoff_ = true;
     }
 
+    // --absolute: anchor the scan at the absolute form of the root once, so
+    // every reported path comes out absolute without converting per result.
+    // A root that cannot be resolved (a deleted working directory, say) keeps
+    // the original form rather than failing the scan.
+    if (options.absolute_path) {
+        std::error_code absolute_ec;
+        const fs::path resolved = fs::absolute(rootPath, absolute_ec);
+        if (!absolute_ec) rootPath = resolved.lexically_normal();
+    }
+
     // Normalise the separator style once, at the root. std::filesystem appends
     // the native separator to whatever form the parent path already has, so a
     // root written as "C:/data" produced results like "C:/data\sub\file.txt".
@@ -357,6 +367,8 @@ bool FileSearcher::passesSizeAndTime(const EntryRecord& entry) {
 }
 
 void FileSearcher::submitContent(const fs::path& path) {
+    // --max-results: once satisfied, no new content scans start.
+    if (stopRequested.load(std::memory_order_relaxed)) return;
     pool.enqueue([this, path] {
         try {
             scanContent(path);
@@ -367,6 +379,8 @@ void FileSearcher::submitContent(const fs::path& path) {
 }
 
 void FileSearcher::scanContent(const fs::path& path) {
+    if (stopRequested.load(std::memory_order_relaxed)) return;
+
     // Size guard: a file bigger than the limit is skipped rather than read.
     std::error_code size_ec;
     const std::uintmax_t size = fs::file_size(path, size_ec);
@@ -453,10 +467,18 @@ void FileSearcher::scanContent(const fs::path& path) {
         matches.push_back(path.u8string());
         content_matches_.insert(content_matches_.end(), std::make_move_iterator(local.begin()),
                                 std::make_move_iterator(local.end()));
+        // In content mode the limit counts matching files, and the stop flag
+        // goes up when enough of them have been read.
+        if (options.max_results > 0 && matches.size() >= options.max_results)
+            stopRequested.store(true, std::memory_order_relaxed);
     }
 }
 
 void FileSearcher::scanDirectory(const fs::path& path, std::size_t depth) {
+    // A queued task that arrived after --max-results was satisfied has nothing
+    // left to do.
+    if (stopRequested.load(std::memory_order_relaxed)) return;
+
     // Matches found by this task, merged under one lock when the directory is
     // finished, so a directory with many hits takes the results mutex once
     // instead of once per match.
@@ -467,6 +489,10 @@ void FileSearcher::scanDirectory(const fs::path& path, std::size_t depth) {
         std::lock_guard<std::mutex> lock(results_mutex);
         matches.insert(matches.end(), std::make_move_iterator(found.begin()),
                        std::make_move_iterator(found.end()));
+        // Once the limit is reached, ask every worker to stop; the tasks still
+        // queued drain without doing work.
+        if (options.max_results > 0 && matches.size() >= options.max_results)
+            stopRequested.store(true, std::memory_order_relaxed);
     }
 }
 
@@ -580,6 +606,9 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
         full.assign(prefix);
         full += name;
 
+        // Same between-entry check as the POSIX enumerator.
+        if (stopRequested.load(std::memory_order_relaxed)) break;
+
         EntryRecord record;
         record.name = name;
         record.full = full;
@@ -618,6 +647,9 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
 
     const fs::directory_iterator end;
     while (it != end) {
+        // Between entries, not only between directories: the point of the
+        // limit is to stop spending work as soon as it is reached.
+        if (stopRequested.load(std::memory_order_relaxed)) break;
         const fs::directory_entry& entry = *it;
 
         std::error_code entry_ec;
@@ -653,6 +685,8 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
 #endif
 
 void FileSearcher::submit(const fs::path& path, std::size_t depth) {
+    // --max-results: once satisfied, no new directory work starts.
+    if (stopRequested.load(std::memory_order_relaxed)) return;
     pool.enqueue([this, path, depth] {
         try {
             scanDirectory(path, depth);
@@ -711,6 +745,15 @@ void FileSearcher::search() {
     pool.waitIdle();
 
     if (firstError) std::rethrow_exception(firstError);
+
+    // Directories already in flight when the limit hit may have pushed a few
+    // matches past it; keep the first limit matches and drop the rest. In
+    // content mode the lines of those extra files are left in place, so a
+    // file's lines are never split in half.
+    if (options.max_results > 0 && options.content.empty() &&
+        matches.size() > options.max_results) {
+        matches.resize(options.max_results);
+    }
 
     // Worker threads finish in an unpredictable order, so the raw result order
     // changes from run to run. Sort once here; no task is running any more.

@@ -162,6 +162,11 @@ private:
     std::atomic<std::uint64_t> skippedPaths{0};
     std::atomic<double> elapsedSeconds{0.0};
 
+    // Set when --max-results has collected enough matches. Every worker checks
+    // it between entries and drops its remaining work, so a limited scan over a
+    // huge tree stops early instead of walking the whole thing.
+    std::atomic<bool> stopRequested{false};
+
     std::mutex error_mutex;
     std::exception_ptr firstError;
 

@@ -57,6 +57,21 @@ TEST_CASE("an absurd thread count is rejected") {
     CHECK(result.stderr_text.find("1024") != std::string::npos);
 }
 
+TEST_CASE("--max-results is passed through and zero means unlimited") {
+    const auto limited = parse({"--max-results", "5", "needle"});
+    REQUIRE(limited.should_run);
+    CHECK(limited.options.max_results == 5);
+
+    const auto unlimited = parse({"needle"});
+    REQUIRE(unlimited.should_run);
+    CHECK(unlimited.options.max_results == 0);
+}
+
+TEST_CASE("--absolute selects absolute output paths") {
+    CHECK(parse({"--absolute", "needle"}).options.absolute_path);
+    CHECK_FALSE(parse({"needle"}).options.absolute_path);
+}
+
 TEST_CASE("--case-sensitive turns off the default case folding") {
     const auto result = parse({"--case-sensitive", "needle"});
 

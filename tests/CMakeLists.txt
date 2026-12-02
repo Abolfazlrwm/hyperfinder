@@ -158,6 +158,22 @@ hyperfinder_cli_test(cli_max_depth_1
     CODE 0 ARGS --count|--max-depth|1|txt|${HYPERFINDER_CLI_FIXTURE}
     STDOUT_EXACT 6)
 
+# --max-results stops the walk early, and the merge truncates whatever was
+# already in flight, so the count is exactly the limit. 0 stays "unlimited".
+hyperfinder_cli_test(cli_max_results_limits_output
+    CODE 0 ARGS --count|--max-results|3|txt|${HYPERFINDER_CLI_FIXTURE}
+    STDOUT_EXACT 3)
+
+hyperfinder_cli_test(cli_max_results_zero_means_unlimited
+    CODE 0 ARGS --count|--max-results|0|txt|${HYPERFINDER_CLI_FIXTURE}
+    STDOUT_EXACT 7)
+
+# --absolute anchors the scan at the absolute root, so the printed paths start
+# with the fixture directory instead of repeating it as given.
+hyperfinder_cli_test(cli_absolute_prints_full_paths
+    CODE 0 ARGS --absolute|--glob|a.txt|${HYPERFINDER_CLI_FIXTURE}
+    STDOUT "${HYPERFINDER_CLI_FIXTURE}/a\\.txt")
+
 hyperfinder_cli_test(cli_ext
     CODE 0 ARGS --count|--ext|log|.|${HYPERFINDER_CLI_FIXTURE}
     STDOUT_EXACT 2)

@@ -63,6 +63,12 @@ struct Options {
     // kUnlimitedDepth (the default) means no limit.
     std::size_t max_depth = kUnlimitedDepth;
 
+    // Stop the scan once this many files have matched. 0 means "no limit", the
+    // default. The walk checks the flag cooperatively between entries, so a
+    // limit over a huge tree ends the scan early instead of scanning everything
+    // and truncating afterwards.
+    std::size_t max_results = 0;
+
     // Glob patterns matched against the entry name. A matching directory is not
     // descended into; a matching file is not reported.
     std::vector<std::string> exclude;
@@ -100,6 +106,10 @@ struct Options {
     // Files larger than this are not content-searched, in bytes. Keeps a stray
     // multi-gigabyte log from stalling the scan. Default 16 MiB.
     std::uintmax_t content_max_size = 16ull * 1024ull * 1024ull;
+
+    // Report absolute paths. The search root is resolved once, so every path
+    // under it comes out absolute without converting per result.
+    bool absolute_path = false;
 
     // Print only the number of matches.
     bool count_only = false;
