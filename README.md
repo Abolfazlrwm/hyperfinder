@@ -2,7 +2,7 @@
 
 <p align="center"><img src="assets/banner.png" alt="hyperfinder banner" width="100%"></p>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/Abolfazlrwm/hyperfinder/ci.yml?branch=main&label=CI&labelColor=1a1b26)](https://github.com/Abolfazlrwm/hyperfinder/actions) [![CodeQL](https://img.shields.io/github/actions/workflow/status/Abolfazlrwm/hyperfinder/codeql.yml?branch=main&label=CodeQL&labelColor=1a1b26)](https://github.com/Abolfazlrwm/hyperfinder/actions/workflows/codeql.yml) [![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat&logo=cplusplus&labelColor=1a1b26)](https://en.cppreference.com) [![License: MIT](https://img.shields.io/badge/License-MIT-3fb950?style=flat&labelColor=1a1b26)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/Abolfazlrwm/hyperfinder/ci.yml?branch=main&label=CI&labelColor=1a1b26)](https://github.com/Abolfazlrwm/hyperfinder/actions) [![CodeQL](https://img.shields.io/github/actions/workflow/status/Abolfazlrwm/hyperfinder/codeql.yml?branch=main&label=CodeQL&labelColor=1a1b26)](https://github.com/Abolfazlrwm/hyperfinder/actions/workflows/codeql.yml) [![ghcr](https://img.shields.io/badge/image-ghcr.io%2Fabolfazlrwm%2Fhyperfinder-2496ED?labelColor=1a1b26)](https://github.com/Abolfazlrwm/hyperfinder/pkgs/container/hyperfinder) [![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat&logo=cplusplus&labelColor=1a1b26)](https://en.cppreference.com) [![License: MIT](https://img.shields.io/badge/License-MIT-3fb950?style=flat&labelColor=1a1b26)](LICENSE)
 
 A multi-threaded command-line file finder in **C++17**.
 
@@ -19,7 +19,9 @@ walking it sequentially.
 - Three matching modes: substring (default), `--glob`, and `--regex`
 - Filters: `--max-depth`, `--ext`, `--exclude`, `--hidden`
 - Size and age filters: `--min-size`, `--max-size`, `--newer-than`
+- `--max-results` stops the walk early once enough matches are found
 - `--content` searches inside files and reports `path:line:text`
+- `--absolute` for absolute output paths
 - `--follow-symlinks` with cycle detection (off by default)
 - Deterministic, sorted output
 - Machine output: `--json` (NDJSON) and `--print0`
@@ -77,9 +79,21 @@ ctest --test-dir build --output-on-failure
 Every tagged release carries archives for Linux, macOS and Windows on the
 [Releases](https://github.com/Abolfazlrwm/hyperfinder/releases) page: the
 executable, this README, the license, the man page and the shell completions,
-plus a `SHA256SUMS` file that covers every archive. The archives are built and
-tested by CI before they are published, so a release tag means the binaries in
-it passed the same suite as the source.
+plus a `SHA256SUMS` file and an SBOM (SPDX) covering the container image. The
+archives are built and tested by CI before they are published, so a release tag
+means the binaries in it passed the same suite as the source.
+
+### Docker
+
+A container image is built and scanned (trivy gate on critical and high
+findings) by CI with every release:
+
+```bash
+docker run --rm ghcr.io/abolfazlrwm/hyperfinder:v1.3.0 --count --ext log .
+```
+
+The image carries the executable, this README, the license, the man page and
+the shell completions; `latest` tracks the newest release.
 
 ### Install
 

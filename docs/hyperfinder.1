@@ -1,6 +1,6 @@
 .\" Manual page for hyperfinder.
 .\" Render with: man ./hyperfinder.1
-.TH HYPERFINDER 1 "November 2026" "hyperfinder 1.2.0" "User Commands"
+.TH HYPERFINDER 1 "November 2026" "hyperfinder 1.3.0" "User Commands"
 .SH NAME
 hyperfinder \- multi-threaded command-line file finder
 .SH SYNOPSIS
@@ -76,6 +76,17 @@ The root itself is level 0, so
 reports the entries directly inside the root and descends no further.
 The default is unlimited.
 .TP
+.B \-\-max\-results " " \fIN\fR
+Stop the scan once
+.I N
+files have matched, instead of walking the rest of the tree.
+The walk checks the limit between entries, so a huge tree ends early rather
+than being scanned and truncated afterwards; a few directories already being
+scanned when the limit is reached may still add matches.
+.B 0
+(the default) means no limit.
+In content mode the limit counts matching files, not lines.
+.TP
 .B \-\-exclude " " \fIPATTERN\fR
 Skip entries whose name matches the glob
 .IR PATTERN .
@@ -141,6 +152,17 @@ The default is 16M.
 Follow directory symlinks and junctions.
 Off by default because a cycle would make the scan run forever; cycles are
 detected and reported as warnings when following is enabled.
+.TP
+.B \-\-absolute
+Print absolute paths.
+The search root is resolved once at startup, so every reported path - including
+the
+.B path
+field of
+.B \-\-json
+records and the paths of
+.B \-\-content
+hits - comes out absolute.
 .TP
 .B \-\-count
 Print only the number of matches.

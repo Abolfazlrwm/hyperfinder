@@ -12,6 +12,8 @@ _hyperfinder() {
         '(--glob --regex)'--glob'[treat the query as a glob (* and ? wildcards)]'
         '(--glob --regex)'--regex'[treat the query as a regular expression on the file name]'
         '--max-depth=[levels of directories to descend; 0 = entries inside the root only]:depth:'
+        '--max-results=[stop after this many matches; 0 means no limit]:count:'
+        '--absolute[print absolute paths instead of paths under the search root]'
         '*'--exclude='[glob pattern to exclude; repeatable]:pattern:'
         '*'--ext='[file extension to keep; repeatable]:extension:'
         '--hidden[also descend into and report hidden entries]'
