@@ -111,14 +111,16 @@ TEST_CASE("--quiet is wired, exclusive with output options, and stops early") {
 
 TEST_CASE("--exec collects the template after it and refuses output modes") {
     // The query and the path come first: everything after --exec belongs to
-    // the command, which is the documented contract.
-    const auto exec = parse({"needle", "--exec", "cp", "{}", "/tmp/keep/"});
+    // the command, which is the documented contract. The target directory is
+    // relative on purpose: CLI11 treats a token starting with "/" as
+    // option-like on Windows, where /opt and -opt mean the same thing.
+    const auto exec = parse({"needle", "--exec", "cp", "{}", "keep/"});
     REQUIRE(exec.should_run);
     CHECK(exec.options.query == "needle");
     REQUIRE(exec.options.exec.size() == 3);
     CHECK(exec.options.exec[0] == "cp");
     CHECK(exec.options.exec[1] == "{}");
-    CHECK(exec.options.exec[2] == "/tmp/keep/");
+    CHECK(exec.options.exec[2] == "keep/");
 
     const auto clash = parse({"needle", "--exec", "true", "--count"});
     CHECK_FALSE(clash.should_run);
