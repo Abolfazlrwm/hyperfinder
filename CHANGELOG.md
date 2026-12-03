@@ -5,6 +5,22 @@ the JSON shape are stable; breaking changes, if they ever happen, land in a
 2.0 and are called out here. The CMake package uses SameMajorVersion, so a
 consumer asking for 1.x never silently gets 2.x.
 
+## [1.4.0] - 2026-12-03
+
+### Added
+
+- `--type KINDS`: report directories (`d`) and links (`l`) as well as files
+  (`f`), find-style in one combined word (`--type fd`). The default stays
+  files only, so nothing changes for existing invocations. A matching
+  directory is still descended into, a link is reported under its own name
+  and never looked through without `--follow-symlinks`, and the size, time
+  and content filters keep applying to regular files only.
+- `--quiet`: prints nothing on either stream and answers through the exit
+  code, which is what "does anything named X exist here?" in a script wants.
+  The walk stops after the first match unless `--max-results` says
+  otherwise, and the flag is rejected next to `--count`, `--json` and
+  `--print0`.
+
 ## [1.3.0] - 2026-11-29
 
 ### Added
