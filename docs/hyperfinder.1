@@ -1,6 +1,6 @@
 .\" Manual page for hyperfinder.
 .\" Render with: man ./hyperfinder.1
-.TH HYPERFINDER 1 "December 2026" "hyperfinder 1.6.0" "User Commands"
+.TH HYPERFINDER 1 "December 2026" "hyperfinder 1.7.0" "User Commands"
 .SH NAME
 hyperfinder \- multi-threaded command-line file finder
 .SH SYNOPSIS
@@ -243,6 +243,21 @@ on stderr, does not stop the remaining runs, and turns the exit status into 2.
 With
 .BR \-\-content ,
 the command runs once per matching file.
+.TP
+.B \-\-sort " " \fIKEY\fR
+Order the results by
+.IR size ,
+largest first, or by
+.IR mtime ,
+most recently modified first.
+The default is ascending path order.
+Ties fall back to path order, so the output stays deterministic.
+Ordering by an attribute needs every match, so
+.B \-\-max\-results
+truncates after the sort - it means "the N biggest / newest", not "the first
+N the walk found" - and
+.B \-\-content
+mode rejects the option because its output is lines, not files.
 .TP
 .B \-\-exec\-batch " " \fICOMMAND\fR
 Run

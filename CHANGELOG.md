@@ -5,6 +5,20 @@ the JSON shape are stable; breaking changes, if they ever happen, land in a
 2.0 and are called out here. The CMake package uses SameMajorVersion, so a
 consumer asking for 1.x never silently gets 2.x.
 
+## [1.7.0] - 2026-12-03
+
+### Added
+
+- `--sort size` and `--sort mtime`: order results largest-first or
+  newest-first instead of the default path order. Ties fall back to path
+  order, so the output stays deterministic. Attributes ride along with every
+  match - taken from the Windows enumerator for free, written back by the
+  size/time filters when they already stat a file, and otherwise covered by
+  one stat per match (never per scanned file). Because a global order needs
+  every match, the cooperative early stop does not fire and `--max-results`
+  truncates after the sort: it means top-N. `--sort` and `--content` are
+  mutually exclusive.
+
 ## [1.6.0] - 2026-12-03
 
 ### Added

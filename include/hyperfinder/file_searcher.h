@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include <hyperfinder/options.h>
@@ -57,8 +58,10 @@ public:
     // Throws if the root cannot be read or if a task failed unexpectedly.
     void search();
 
-    // Matches from the last search(), sorted. Safe to call once search() has
-    // returned; not safe to call while a search is running.
+    // Matches from the last search(), sorted: lexicographically by default, or
+    // by the attribute --sort chose (largest / newest first, path as the
+    // tie-break). Safe to call once search() has returned; not safe to call
+    // while a search is running.
     const std::vector<std::string>& results() const noexcept;
 
     // The matching lines from the last content search, sorted by path and then
@@ -70,6 +73,14 @@ public:
     std::uint64_t getSkippedCount() const;
 
 private:
+    // The two attributes --sort can order by, kept parallel to the matches.
+    // Links and directories carry zeros unless the enumerator supplied real
+    // values, so among themselves they fall back to the path order.
+    struct MatchMeta {
+        std::uintmax_t size = 0;
+        std::int64_t mtime_seconds = 0;
+    };
+
     // What the directory enumerator learned about one entry.
     //
     // `name` and `full` are UTF-8 and only valid for the duration of the call
@@ -86,9 +97,13 @@ private:
         bool regular_file = false;
         bool link = false;
         bool hidden = false;
-        // True when `size` and `mtime_seconds` came from the enumerator, so the
-        // filters can be applied without another stat call.
-        bool metadata_known = false;
+        // Which of `size` and `mtime_seconds` are already valid: the Windows
+        // enumerator fills both from FindFirstFileExW, a filter observes the
+        // one it stats, and --sort stats whatever is still missing. One flag
+        // per attribute, because a size filter must not make a stale mtime
+        // look observed.
+        bool size_known = false;
+        bool mtime_known = false;
         std::uintmax_t size = 0;
         std::int64_t mtime_seconds = 0;
     };
@@ -100,7 +115,8 @@ private:
     // one implementation per platform: FindFirstFileExW on Windows, a
     // directory_iterator elsewhere. Both only decide *how to list* a directory;
     // what to do with an entry lives in considerEntry alone.
-    void enumerateInto(const fs::path& path, std::size_t depth, std::vector<std::string>& found);
+    void enumerateInto(const fs::path& path, std::size_t depth,
+                       std::vector<std::pair<std::string, MatchMeta>>& found);
 
     void submit(const fs::path& path, std::size_t depth);
     void recordError(std::exception_ptr error);
@@ -108,15 +124,23 @@ private:
 
     // Applies the search rules to one entry: pruning, descending, counting and
     // collecting. Shared by the Windows and the POSIX enumerator so the two
-    // cannot drift apart.
-    void considerEntry(const EntryRecord& entry, std::size_t depth,
-                       std::vector<std::string>& found);
+    // cannot drift apart. `entry` is non-const because the attribute stats this
+    // path takes (for the filters, or for --sort) are written back, so a later
+    // consumer never repeats them.
+    void considerEntry(EntryRecord& entry, std::size_t depth,
+                       std::vector<std::pair<std::string, MatchMeta>>& found);
 
     // Applies the --min-size/--max-size and --newer-than bounds to a regular
-    // file. Both stats are only taken when the corresponding filter is active
-    // and the enumerator did not already supply them, so an unfiltered search
-    // pays nothing for them.
-    bool passesSizeAndTime(const EntryRecord& entry);
+    // file. Each stat is only taken when the corresponding filter is active and
+    // the enumerator did not already supply the value; the observed value is
+    // written back into the record either way.
+    bool passesSizeAndTime(EntryRecord& entry);
+
+    // Orders the matches the way --sort asked: size largest first or mtime
+    // newest first, with the path as the tie-break so the output stays
+    // deterministic whatever order the workers finished in. Applied to both
+    // vectors, which stay parallel.
+    void sortMatchesByAttributes();
 
     // Reads `path` in chunks and appends one ContentMatch per matching line.
     // Runs on a pool thread; merges its results under results_mutex.
@@ -152,6 +176,10 @@ private:
 
     fs::path rootPath;
     std::vector<std::string> matches;
+    // Parallel to `matches` whenever it matters (name mode with a --sort that
+    // needs attributes); the content branch pushes a zeroed entry per file so
+    // the two never drift apart in size.
+    std::vector<MatchMeta> match_meta_;
     std::vector<ContentMatch> content_matches_;
     // options.content, lower-cased once when ignore_case is on.
     std::string content_needle_;

@@ -15,6 +15,7 @@ complete -c hyperfinder -l type -r -d 'Only report these kinds: any combination 
 complete -c hyperfinder -l quiet -d 'Print nothing; the exit code tells whether anything matched'
 complete -c hyperfinder -l exec -r -f -a '(__fish_complete_command)' -d 'Run this command for every match; {} becomes the path; put it last'
 complete -c hyperfinder -l exec-batch -r -f -a '(__fish_complete_command)' -d 'Run this command once with every match; a bare {} becomes one argument per path; put it last'
+complete -c hyperfinder -l sort -r -f -a 'size mtime' -d 'Order results by size (largest first) or mtime (newest first)'
 complete -c hyperfinder -l exclude -r -d 'Glob pattern to exclude; repeatable'
 complete -c hyperfinder -l ext -r -d 'File extension to keep; repeatable'
 complete -c hyperfinder -l hidden -d 'Also descend into and report hidden entries'

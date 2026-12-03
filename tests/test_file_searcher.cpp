@@ -5,10 +5,12 @@
 #include "temp_tree.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 
 using hf_test::describeDifference;
 using hf_test::padded;
@@ -16,6 +18,7 @@ using hf_test::TempTree;
 using hyperfinder::FileSearcher;
 using hyperfinder::Options;
 using hyperfinder::SearchStats;
+using hyperfinder::SortMode;
 
 namespace fs = std::filesystem;
 
@@ -321,3 +324,62 @@ TEST_CASE("FileSearcher: a Windows junction cycle does not cause an endless scan
     CHECK(searcher.results().size() == 1);
 }
 #endif
+
+TEST_CASE("FileSearcher: --sort orders by size and mtime with path tie-breaks") {
+    TempTree tree("sort_order");
+    tree.makeFile("beta.txt", std::string(10, 'b'));
+    tree.makeFile("alpha.txt", std::string(10, 'a'));
+    tree.makeFile("huge.txt", std::string(100, 'h'));
+    tree.makeFile("tiny.txt", "x");
+
+    Options options;
+    options.query = "txt";
+    options.root = tree.root().u8string();
+    options.sort_mode = SortMode::Size;
+    FileSearcher searcher(options);
+    searcher.search();
+
+    // Largest first; equal sizes fall back to the path order, so alpha and
+    // beta keep a deterministic order whatever the workers did.
+    const std::vector<std::string>& results = searcher.results();
+    REQUIRE(results.size() == 4);
+    CHECK(results[0].find("huge.txt") != std::string::npos);
+    CHECK(results[1].find("alpha.txt") != std::string::npos);
+    CHECK(results[2].find("beta.txt") != std::string::npos);
+    CHECK(results[3].find("tiny.txt") != std::string::npos);
+
+    // mtime: newest first. The timestamps are set explicitly so the test does
+    // not depend on when the filesystem happened to create the files.
+    std::error_code ec;
+    const auto now = fs::file_time_type::clock::now();
+    fs::last_write_time(tree.root() / "tiny.txt", now, ec);
+    fs::last_write_time(tree.root() / "alpha.txt", now - std::chrono::hours(30), ec);
+    fs::last_write_time(tree.root() / "huge.txt", now - std::chrono::hours(48), ec);
+    fs::last_write_time(tree.root() / "beta.txt", now - std::chrono::hours(24 * 9), ec);
+    REQUIRE_FALSE(ec);
+
+    Options time_options;
+    time_options.query = "txt";
+    time_options.root = tree.root().u8string();
+    time_options.sort_mode = SortMode::Mtime;
+    FileSearcher by_time(time_options);
+    by_time.search();
+
+    const std::vector<std::string>& newest_first = by_time.results();
+    REQUIRE(newest_first.size() == 4);
+    CHECK(newest_first[0].find("tiny.txt") != std::string::npos);
+    CHECK(newest_first[1].find("alpha.txt") != std::string::npos);
+    CHECK(newest_first[2].find("huge.txt") != std::string::npos);
+    CHECK(newest_first[3].find("beta.txt") != std::string::npos);
+
+    // Top-N applies AFTER the sort: with a size order the limit means "the
+    // two biggest files", not "the first two the walk happened to find".
+    Options top_two = options;
+    top_two.max_results = 2;
+    FileSearcher limited(top_two);
+    limited.search();
+
+    REQUIRE(limited.results().size() == 2);
+    CHECK(limited.results()[0].find("huge.txt") != std::string::npos);
+    CHECK(limited.results()[1].find("alpha.txt") != std::string::npos);
+}

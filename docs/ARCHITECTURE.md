@@ -50,12 +50,19 @@ Two consequences worth knowing before changing things:
 
 - Discovery order is unpredictable, so the raw result order changes run to
   run. The one sort in `search()` is what the "deterministic output" promise
-  rests on; anything that prints before the sort breaks it.
+  rests on; anything that prints before the sort breaks it. `--sort size` and
+  `--sort mtime` replace that lexicographic pass with a total order on the
+  attribute, ties resolved by path: size and mtime ride along with every
+  match, observed by the enumerator on Windows, written back by the filters
+  when they stat, and covered by one match-only stat everywhere else.
 - `--max-results` is cooperative: workers check `stopRequested` between
   entries, the merge raises the flag once enough matches are recorded, and
   directories already in flight finish but stop spawning work. The merge
   truncates name-mode results to exactly the limit; content-mode results are
-  not split mid-file, so a file's lines always arrive together.
+  not split mid-file, so a file's lines always arrive together. With
+  `--sort size` or `--sort mtime` the cooperative stop never fires, because a
+  global order needs every match; the limit then truncates after the sort and
+  means top-N.
 
 ## Platform handling
 

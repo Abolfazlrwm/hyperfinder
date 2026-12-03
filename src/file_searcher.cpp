@@ -8,6 +8,7 @@
 #include <ctime>
 #include <cwchar>
 #include <fstream>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -334,27 +335,31 @@ bool FileSearcher::nameMatches(std::string_view filename) const {
     return false;  // unreachable
 }
 
-bool FileSearcher::passesSizeAndTime(const EntryRecord& entry) {
-    // A stat is only taken for a filter that is actually in use, and never when
-    // the enumerator already returned the value.
+bool FileSearcher::passesSizeAndTime(EntryRecord& entry) {
+    // A stat is only taken for a filter that is actually in use, and never
+    // when the enumerator already returned the value. Whatever a filter
+    // observes is written back into the record, so --sort never repeats the
+    // call for the same file.
     const bool size_filter =
         options.min_size > 0 || options.max_size != std::numeric_limits<std::uintmax_t>::max();
     if (size_filter) {
         std::uintmax_t size = entry.size;
-        if (!entry.metadata_known) {
+        if (!entry.size_known) {
             std::error_code ec;
             size = fs::file_size(fs::u8path(entry.full), ec);
             if (ec) {
                 skippedPaths.fetch_add(1);
                 return false;
             }
+            entry.size = size;
+            entry.size_known = true;
         }
         if (size < options.min_size || size > options.max_size) return false;
     }
 
     if (has_cutoff_) {
         std::int64_t mtime_seconds = entry.mtime_seconds;
-        if (!entry.metadata_known) {
+        if (!entry.mtime_known) {
             std::error_code ec;
             const fs::file_time_type mtime = fs::last_write_time(fs::u8path(entry.full), ec);
             if (ec) {
@@ -363,6 +368,8 @@ bool FileSearcher::passesSizeAndTime(const EntryRecord& entry) {
             }
             mtime_seconds =
                 std::chrono::duration_cast<std::chrono::seconds>(mtime.time_since_epoch()).count();
+            entry.mtime_seconds = mtime_seconds;
+            entry.mtime_known = true;
         }
         // "Newer than X" includes X itself, so a file touched exactly at the
         // cutoff is reported.
@@ -471,11 +478,14 @@ void FileSearcher::scanContent(const fs::path& path) {
     if (!local.empty()) {
         std::lock_guard<std::mutex> lock(results_mutex);
         matches.push_back(path.u8string());
+        match_meta_.push_back(MatchMeta{size, 0});
         content_matches_.insert(content_matches_.end(), std::make_move_iterator(local.begin()),
                                 std::make_move_iterator(local.end()));
         // In content mode the limit counts matching files, and the stop flag
-        // goes up when enough of them have been read.
-        if (options.max_results > 0 && matches.size() >= options.max_results)
+        // goes up when enough of them have been read. A sort by attributes
+        // needs the whole walk, so the limit waits for it instead.
+        if (options.max_results > 0 && options.sort_mode == SortMode::Path &&
+            matches.size() >= options.max_results)
             stopRequested.store(true, std::memory_order_relaxed);
     }
 }
@@ -488,16 +498,20 @@ void FileSearcher::scanDirectory(const fs::path& path, std::size_t depth) {
     // Matches found by this task, merged under one lock when the directory is
     // finished, so a directory with many hits takes the results mutex once
     // instead of once per match.
-    std::vector<std::string> found;
+    std::vector<std::pair<std::string, MatchMeta>> found;
     enumerateInto(path, depth, found);
 
     if (!found.empty()) {
         std::lock_guard<std::mutex> lock(results_mutex);
-        matches.insert(matches.end(), std::make_move_iterator(found.begin()),
-                       std::make_move_iterator(found.end()));
+        for (std::pair<std::string, MatchMeta>& hit : found) {
+            matches.push_back(std::move(hit.first));
+            match_meta_.push_back(hit.second);
+        }
         // Once the limit is reached, ask every worker to stop; the tasks still
-        // queued drain without doing work.
-        if (options.max_results > 0 && matches.size() >= options.max_results)
+        // queued drain without doing work. A sort by size or mtime needs every
+        // match, so its limit applies to the sorted list afterwards instead.
+        if (options.max_results > 0 && options.sort_mode == SortMode::Path &&
+            matches.size() >= options.max_results)
             stopRequested.store(true, std::memory_order_relaxed);
     }
 }
@@ -505,8 +519,8 @@ void FileSearcher::scanDirectory(const fs::path& path, std::size_t depth) {
 // Applies the search rules to one entry. Everything that decides whether an
 // entry is reported, descended into or ignored lives here, so the Windows and
 // the POSIX enumerator cannot drift apart.
-void FileSearcher::considerEntry(const EntryRecord& entry, std::size_t depth,
-                                 std::vector<std::string>& found) {
+void FileSearcher::considerEntry(EntryRecord& entry, std::size_t depth,
+                                 std::vector<std::pair<std::string, MatchMeta>>& found) {
     // Hidden and excluded entries are pruned before anything else: not counted,
     // not reported, and a directory among them is never enqueued as a task.
     if ((!options.include_hidden && entry.hidden) || matchesAnyGlob(entry.name, options.exclude)) {
@@ -524,7 +538,7 @@ void FileSearcher::considerEntry(const EntryRecord& entry, std::size_t depth,
         if (wantsType(options.types, 'l')) {
             const bool link_name_ok = options.query.empty() || nameMatches(entry.name);
             if (link_name_ok && matchesExtension(entry.name, options.extensions))
-                found.emplace_back(entry.full);
+                found.emplace_back(entry.full, MatchMeta{entry.size, entry.mtime_seconds});
         }
         if (!options.follow_symlinks) return;
         std::error_code target_ec;
@@ -542,7 +556,8 @@ void FileSearcher::considerEntry(const EntryRecord& entry, std::size_t depth,
         // the descent below happens regardless of whether the name matched.
         if (wantsType(options.types, 'd')) {
             const bool dir_name_ok = options.query.empty() || nameMatches(entry.name);
-            if (dir_name_ok) found.emplace_back(entry.full);
+            if (dir_name_ok)
+                found.emplace_back(entry.full, MatchMeta{entry.size, entry.mtime_seconds});
         }
         // `depth` is the level of this directory, so its children sit at
         // depth + 1 and may only be descended into while depth < max_depth.
@@ -570,7 +585,33 @@ void FileSearcher::considerEntry(const EntryRecord& entry, std::size_t depth,
     if (!passesSizeAndTime(entry)) return;
 
     if (options.content.empty()) {
-        found.emplace_back(entry.full);
+        // --sort needs both attributes: the enumerator supplies them on
+        // Windows, the filters write back whatever they stat, and anything
+        // still missing costs one stat per MATCH here - never per scanned
+        // file. A stat that fails (a file removed mid-scan) leaves the zero,
+        // which sorts to the end; the path is still reported.
+        if (options.sort_mode != SortMode::Path) {
+            if (!entry.size_known) {
+                std::error_code size_ec;
+                const std::uintmax_t observed = fs::file_size(fs::u8path(entry.full), size_ec);
+                if (!size_ec) {
+                    entry.size = observed;
+                    entry.size_known = true;
+                }
+            }
+            if (!entry.mtime_known) {
+                std::error_code time_ec;
+                const fs::file_time_type observed =
+                    fs::last_write_time(fs::u8path(entry.full), time_ec);
+                if (!time_ec) {
+                    entry.mtime_seconds = std::chrono::duration_cast<std::chrono::seconds>(
+                                              observed.time_since_epoch())
+                                              .count();
+                    entry.mtime_known = true;
+                }
+            }
+        }
+        found.emplace_back(entry.full, MatchMeta{entry.size, entry.mtime_seconds});
     } else {
         submitContent(fs::u8path(entry.full));
     }
@@ -578,7 +619,7 @@ void FileSearcher::considerEntry(const EntryRecord& entry, std::size_t depth,
 
 #if defined(_WIN32)
 void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
-                                 std::vector<std::string>& found) {
+                                 std::vector<std::pair<std::string, MatchMeta>>& found) {
     // FindFirstFileExW returns the attributes, the size and the timestamp
     // together with the name, so an entry costs one call into the kernel
     // instead of a listing plus a GetFileAttributesW. FindExInfoBasic omits the
@@ -638,7 +679,8 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
         record.link = (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
         record.directory = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
         record.regular_file = !record.directory && !record.link;
-        record.metadata_known = true;
+        record.size_known = true;
+        record.mtime_known = true;
         record.size = (static_cast<std::uintmax_t>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
         record.mtime_seconds = filetimeToFileSeconds(data.ftLastWriteTime);
 
@@ -653,7 +695,7 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
 }
 #else
 void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
-                                 std::vector<std::string>& found) {
+                                 std::vector<std::pair<std::string, MatchMeta>>& found) {
     // skip_permission_denied asks the iterator to walk past entries it is not
     // allowed to read instead of throwing. All remaining filesystem calls use
     // the error_code overloads, so nothing escapes as an exception.
@@ -691,7 +733,6 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
             // it.
             record.directory = fs::is_directory(link_status);
             record.regular_file = fs::is_regular_file(link_status);
-            record.metadata_known = false;
 
             considerEntry(record, depth, found);
         }
@@ -740,6 +781,7 @@ void FileSearcher::search() {
     {
         std::lock_guard<std::mutex> lock(results_mutex);
         matches.clear();
+        match_meta_.clear();
         content_matches_.clear();
     }
     {
@@ -767,26 +809,70 @@ void FileSearcher::search() {
 
     if (firstError) std::rethrow_exception(firstError);
 
-    // Directories already in flight when the limit hit may have pushed a few
-    // matches past it; keep the first limit matches and drop the rest. In
-    // content mode the lines of those extra files are left in place, so a
-    // file's lines are never split in half.
-    if (options.max_results > 0 && options.content.empty() &&
-        matches.size() > options.max_results) {
-        matches.resize(options.max_results);
-    }
+    if (options.sort_mode != SortMode::Path && options.content.empty()) {
+        // A global order needs every match, so the walk could not stop early:
+        // sort first, then truncate, which makes --max-results mean "the N
+        // biggest / newest" instead of "the first N the walk happened to
+        // find".
+        sortMatchesByAttributes();
+        if (options.max_results > 0 && matches.size() > options.max_results) {
+            matches.resize(options.max_results);
+            match_meta_.resize(options.max_results);
+        }
+    } else {
+        // Directories already in flight when the limit hit may have pushed a
+        // few matches past it; keep the first limit matches and drop the rest.
+        // In content mode the lines of those extra files are left in place, so
+        // a file's lines are never split in half.
+        if (options.max_results > 0 && options.content.empty() &&
+            matches.size() > options.max_results) {
+            matches.resize(options.max_results);
+        }
 
-    // Worker threads finish in an unpredictable order, so the raw result order
-    // changes from run to run. Sort once here; no task is running any more.
-    std::sort(matches.begin(), matches.end());
-    std::sort(content_matches_.begin(), content_matches_.end(),
-              [](const ContentMatch& a, const ContentMatch& b) {
-                  if (a.path != b.path) return a.path < b.path;
-                  return a.line < b.line;
-              });
+        // Worker threads finish in an unpredictable order, so the raw result
+        // order changes from run to run. Sort once here; no task is running
+        // any more.
+        std::sort(matches.begin(), matches.end());
+        std::sort(content_matches_.begin(), content_matches_.end(),
+                  [](const ContentMatch& a, const ContentMatch& b) {
+                      if (a.path != b.path) return a.path < b.path;
+                      return a.line < b.line;
+                  });
+    }
 
     elapsedSeconds.store(
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+}
+
+void FileSearcher::sortMatchesByAttributes() {
+    const std::size_t count = matches.size();
+    std::vector<std::size_t> order(count);
+    std::iota(order.begin(), order.end(), 0);
+    const SortMode mode = options.sort_mode;
+    // A total order on purpose: the primary key decides when it differs, and
+    // the path decides everything else. A stable sort would not help - the
+    // worker order it would preserve is nondeterministic.
+    std::sort(order.begin(), order.end(), [this, mode](std::size_t a, std::size_t b) {
+        if (mode == SortMode::Size) {
+            if (match_meta_[a].size != match_meta_[b].size)
+                return match_meta_[a].size > match_meta_[b].size;
+        } else {
+            if (match_meta_[a].mtime_seconds != match_meta_[b].mtime_seconds)
+                return match_meta_[a].mtime_seconds > match_meta_[b].mtime_seconds;
+        }
+        return matches[a] < matches[b];
+    });
+
+    std::vector<std::string> paths;
+    std::vector<MatchMeta> metas;
+    paths.reserve(count);
+    metas.reserve(count);
+    for (const std::size_t index : order) {
+        paths.push_back(std::move(matches[index]));
+        metas.push_back(match_meta_[index]);
+    }
+    matches.swap(paths);
+    match_meta_.swap(metas);
 }
 
 const std::vector<std::string>& FileSearcher::results() const noexcept {

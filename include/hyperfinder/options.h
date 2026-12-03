@@ -36,6 +36,16 @@ enum class OutputFormat {
     Print0,  // NUL-terminated records, for xargs -0 and friends
 };
 
+// What order the results come out in. Path is the historic default:
+// lexicographic, deterministic whatever order the worker threads finished in.
+// Size and Mtime need every match, so the scan cannot stop early and
+// --max-results truncates after the sort (top-N semantics).
+enum class SortMode {
+    Path,   // ascending lexicographic by path (the default)
+    Size,   // largest file first
+    Mtime,  // most recently modified first
+};
+
 // Everything the command line can change, in the form the core library needs.
 //
 // Deliberately a plain aggregate with no parsing, no I/O and no OS calls: the
@@ -117,6 +127,13 @@ struct Options {
     // Report absolute paths. The search root is resolved once, so every path
     // under it comes out absolute without converting per result.
     bool absolute_path = false;
+
+    // What order results are reported in. Size and mtime come from the
+    // enumerator when it provides them (Windows), from the filters when they
+    // already stat a file, and otherwise from one stat per match - never per
+    // scanned file. Links and directories carry no observed attributes on
+    // POSIX, so among themselves they fall back to the path order.
+    SortMode sort_mode = SortMode::Path;
 
     // Print only the number of matches.
     bool count_only = false;

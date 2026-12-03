@@ -143,6 +143,28 @@ TEST_CASE("--exec-batch collects its template and refuses overlaps") {
     CHECK(paired.stderr_text.find("--exec-batch") != std::string::npos);
 }
 
+TEST_CASE("--sort validates its key and refuses content mode") {
+    const auto size = parse({"needle", "--sort", "size"});
+    REQUIRE(size.should_run);
+    CHECK(size.options.sort_mode == hyperfinder::SortMode::Size);
+
+    const auto mtime = parse({"needle", "--sort", "mtime"});
+    REQUIRE(mtime.should_run);
+    CHECK(mtime.options.sort_mode == hyperfinder::SortMode::Mtime);
+
+    // Only size and mtime exist; anything else is a usage error.
+    const auto bogus = parse({"needle", "--sort", "weight"});
+    CHECK_FALSE(bogus.should_run);
+    CHECK(bogus.exit_code == 2);
+
+    // Content output is lines grouped by path; a file ordering does not
+    // compose with it.
+    const auto clash = parse({"needle", "--sort", "size", "--content", "x"});
+    CHECK_FALSE(clash.should_run);
+    CHECK(clash.exit_code == 2);
+    CHECK(clash.stderr_text.find("--content") != std::string::npos);
+}
+
 TEST_CASE("--case-sensitive turns off the default case folding") {
     const auto result = parse({"--case-sensitive", "needle"});
 

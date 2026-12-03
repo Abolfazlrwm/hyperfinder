@@ -8,6 +8,10 @@ _hyperfinder() {
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
     case "$prev" in
+        --sort)
+            COMPREPLY=($(compgen -W "size mtime" -- "$cur"))
+            return
+            ;;
         --color)
             COMPREPLY=($(compgen -W "auto always never" -- "$cur"))
             return
@@ -36,7 +40,7 @@ _hyperfinder() {
         -*)
             COMPREPLY=($(compgen -W "--help --version --threads --ignore-case
                 --case-sensitive --glob --regex --max-depth --max-results
-                --absolute --type --quiet --exec --exec-batch --exclude --ext
+                --absolute --type --quiet --exec --exec-batch --sort --exclude --ext
                 --hidden --min-size --max-size --newer-than --content
                 --content-max-size --follow-symlinks --count --json --print0
                 --no-color --color" -- "$cur"))

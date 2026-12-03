@@ -250,6 +250,35 @@ if(NOT WIN32)
     hyperfinder_cli_test(cli_exec_refuses_batch_pairing
         CODE 2 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec|true|--exec-batch|true
         STDERR "exec-batch")
+
+    # --sort needs files with distinct sizes, and the main fixture's files are
+    # all empty, so a tiny second fixture carries the ordering cases. The
+    # pattern asserts the ORDER inside the output stream - CMake regex '.' is
+    # newline-agnostic, so one expression spans the two lines - big must
+    # appear before small when the order is largest first.
+    set(HYPERFINDER_SORT_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/sort_fixture")
+    file(REMOVE_RECURSE "${HYPERFINDER_SORT_FIXTURE}")
+    file(MAKE_DIRECTORY "${HYPERFINDER_SORT_FIXTURE}")
+    file(WRITE "${HYPERFINDER_SORT_FIXTURE}/big.txt" "0123456789abcdef")
+    file(WRITE "${HYPERFINDER_SORT_FIXTURE}/small.txt" "x")
+
+    hyperfinder_cli_test(cli_sort_size_largest_first
+        CODE 0 ARGS --sort|size|txt|${HYPERFINDER_SORT_FIXTURE}
+        STDOUT "big\\.txt.*small\\.txt" STDERR "2 matches")
+
+    # Top-N applies AFTER the sort: the single survivor is the biggest file,
+    # not whatever the walk happened to find first.
+    hyperfinder_cli_test(cli_sort_size_top_n_after_sorting
+        CODE 0 ARGS --sort|size|--max-results|1|txt|${HYPERFINDER_SORT_FIXTURE}
+        STDOUT "big\\.txt" STDERR "1 match")
+
+    hyperfinder_cli_test(cli_sort_rejects_bogus_key
+        CODE 2 ARGS --sort|weight|txt|${HYPERFINDER_SORT_FIXTURE}
+        STDERR "sort")
+
+    hyperfinder_cli_test(cli_sort_rejects_content
+        CODE 2 ARGS --sort|size|txt|${HYPERFINDER_SORT_FIXTURE}|--content|0
+        STDERR "content")
 endif()
 
 # UTF-8 round trip: Persian, accented and emoji names. The literals live in the

@@ -232,6 +232,7 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     std::size_t max_results = 0;
     bool absolute_flag = false;
     std::string type_str;
+    std::string sort_str;
     bool quiet_flag = false;
     std::vector<std::string> exec_template;
     std::vector<std::string> exec_batch_template;
@@ -347,6 +348,13 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
         "--print0", print0_flag, "Terminate records with NUL instead of a newline (for xargs -0)");
     json_option->excludes(print0_option);
     print0_option->excludes(json_option);
+
+    // --sort orders the listing. The choice is validated here because only
+    // size and mtime exist; empty keeps the default path order.
+    app.add_option("--sort", sort_str,
+                   "Order results by size (largest first) or mtime (newest first); "
+                   "ties fall back to path order")
+        ->check(CLI::IsMember(std::vector<std::string>{"size", "mtime"}));
 
     // --exec is deliberately greedy: everything after it belongs to the
     // command, which is why every other option and the query have to come
@@ -494,6 +502,13 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
             "--quiet prints nothing; it cannot be combined with --count, --json or --print0");
     }
 
+    // --sort orders file listings; --content reports lines grouped by path,
+    // and the two orderings do not compose.
+    if (!sort_str.empty() && !content.empty()) {
+        return usageError("--sort orders file names; --content reports matching lines, so the two "
+                          "do not mix");
+    }
+
     // --exec and --exec-batch replace the match list with actions: the output
     // options would print results the commands have already consumed, and
     // --quiet would silence exactly the feedback a failing command needs.
@@ -534,6 +549,12 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     result.options.max_results = max_results;
     result.options.absolute_path = absolute_flag;
     result.options.types = std::move(types);
+    // The IsMember check already restricted sort_str to size or mtime; empty
+    // keeps the default path order.
+    result.options.sort_mode =
+        sort_str.empty()
+            ? hyperfinder::SortMode::Path
+            : (sort_str == "size" ? hyperfinder::SortMode::Size : hyperfinder::SortMode::Mtime);
     result.options.quiet = quiet_flag;
     result.options.exec = std::move(exec_template);
     result.options.exec_batch = std::move(exec_batch_template);
