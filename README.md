@@ -17,11 +17,12 @@ walking it sequentially.
 - Multi-threaded traversal with a fixed-size worker pool
 - Case-insensitive matching on file names, or `--case-sensitive`
 - Three matching modes: substring (default), `--glob`, and `--regex`
-- Filters: `--max-depth`, `--ext`, `--exclude`, `--hidden`
+- Filters: `--max-depth`, `--ext`, `--exclude`, `--hidden`, `--type f|d|l`
 - Size and age filters: `--min-size`, `--max-size`, `--newer-than`
 - `--max-results` stops the walk early once enough matches are found
 - `--content` searches inside files and reports `path:line:text`
 - `--absolute` for absolute output paths
+- `--quiet` for exit-code-only probing that stops at the first match
 - `--follow-symlinks` with cycle detection (off by default)
 - Deterministic, sorted output
 - Machine output: `--json` (NDJSON) and `--print0`
