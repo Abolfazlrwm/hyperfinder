@@ -128,6 +128,21 @@ TEST_CASE("--exec collects the template after it and refuses output modes") {
     CHECK(clash.stderr_text.find("--exec") != std::string::npos);
 }
 
+TEST_CASE("--exec-batch collects its template and refuses overlaps") {
+    const auto batch = parse({"needle", "--exec-batch", "tar", "cf", "out.tar", "{}"});
+    REQUIRE(batch.should_run);
+    CHECK(batch.options.query == "needle");
+    REQUIRE(batch.options.exec_batch.size() == 4);
+    CHECK(batch.options.exec_batch.back() == "{}");
+
+    // The two runners are exclusive: each has its own semantics for a
+    // failing command, so a script could not tell them apart.
+    const auto paired = parse({"needle", "--exec", "true", "--exec-batch", "true"});
+    CHECK_FALSE(paired.should_run);
+    CHECK(paired.exit_code == 2);
+    CHECK(paired.stderr_text.find("--exec-batch") != std::string::npos);
+}
+
 TEST_CASE("--case-sensitive turns off the default case folding") {
     const auto result = parse({"--case-sensitive", "needle"});
 

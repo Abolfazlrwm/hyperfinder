@@ -234,6 +234,7 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     std::string type_str;
     bool quiet_flag = false;
     std::vector<std::string> exec_template;
+    std::vector<std::string> exec_batch_template;
     std::vector<std::string> exclude;
     std::vector<std::string> extensions;
     bool include_hidden = false;
@@ -354,6 +355,12 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     app.add_option("--exec", exec_template,
                    "Run this command for every match; {} becomes the path (appended when "
                    "absent); put it last - everything after it is the command");
+
+    // The batch twin: one command, every path on its command line. Same
+    // greedy contract and the same "put it last" rule as --exec.
+    app.add_option("--exec-batch", exec_batch_template,
+                   "Run this command once with every match; a token that is just {} becomes one "
+                   "argument per path (appended when absent); put it last");
 
     auto* no_color_option =
         app.add_flag("--no-color", no_color, "Disable colour output (same as --color=never)");
@@ -487,13 +494,19 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
             "--quiet prints nothing; it cannot be combined with --count, --json or --print0");
     }
 
-    // --exec replaces the match list with actions: the output options would
-    // print results the commands have already consumed, and --quiet would
-    // silence exactly the feedback a failing command needs.
-    if (!exec_template.empty() && (count_only || json_flag || print0_flag || quiet_flag)) {
+    // --exec and --exec-batch replace the match list with actions: the output
+    // options would print results the commands have already consumed, and
+    // --quiet would silence exactly the feedback a failing command needs.
+    const bool has_exec = !exec_template.empty();
+    const bool has_exec_batch = !exec_batch_template.empty();
+    if ((has_exec || has_exec_batch) && (count_only || json_flag || print0_flag || quiet_flag)) {
         return usageError(
-            "--exec runs a command per match; it cannot be combined with --count, --json, "
-            "--print0 or --quiet");
+            "--exec and --exec-batch run commands instead of printing matches; they cannot be "
+            "combined with --count, --json, --print0 or --quiet");
+    }
+    if (has_exec && has_exec_batch) {
+        return usageError(
+            "--exec and --exec-batch are two different runners; use one per invocation");
     }
 
     result.options.query = std::move(query);
@@ -523,6 +536,7 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     result.options.types = std::move(types);
     result.options.quiet = quiet_flag;
     result.options.exec = std::move(exec_template);
+    result.options.exec_batch = std::move(exec_batch_template);
     // A quiet run stops after the first match: the exit code is the answer,
     // and there is no reason to keep walking a huge tree past it.
     if (quiet_flag && max_results == 0) result.options.max_results = 1;

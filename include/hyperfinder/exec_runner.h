@@ -29,6 +29,19 @@ struct ExecResult {
 ExecResult runExecPerMatch(const std::vector<std::string>& command_template,
                            const std::vector<std::string>& paths);
 
+// Runs `command_template` ONCE with every path at hand. A token that is
+// exactly "{}" fans out into one argument per path; a token that only
+// contains "{}" gets the paths joined by single spaces (textually, so paths
+// with spaces blur together there - the exact-token form is the precise one);
+// a template without "{}" gets the paths appended, xargs style. Nothing runs
+// when `paths` is empty.
+//
+// The spawn contract is the same as runExecPerMatch: no shell, PATH lookup
+// for the program itself, failures collected rather than thrown. Because
+// there is a single run, one failing exit means one recorded failure.
+ExecResult runExecBatch(const std::vector<std::string>& command_template,
+                        const std::vector<std::string>& paths);
+
 }  // namespace hyperfinder
 
 #endif  // HYPERFINDER_EXEC_RUNNER_H

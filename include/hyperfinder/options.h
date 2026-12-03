@@ -132,6 +132,13 @@ struct Options {
     // spawned directly, never through a shell.
     std::vector<std::string> exec;
 
+    // The batch twin of exec: the command runs ONCE with every path on its
+    // command line. A token that is exactly "{}" becomes one argument per
+    // path; a token that only contains "{}" gets the paths joined by single
+    // spaces; a template without "{}" gets the paths appended. Empty disables
+    // the feature, and it is mutually exclusive with exec.
+    std::vector<std::string> exec_batch;
+
     // How matches are written to stdout.
     OutputFormat output_format = OutputFormat::Lines;
 

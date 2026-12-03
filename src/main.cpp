@@ -52,11 +52,12 @@ int run(const std::vector<std::string>& args) {
         // written to either stream.
         if (parsed.options.quiet) return count == 0 ? 1 : 0;
 
-        // --exec turns the results into actions: the match list stays off
-        // stdout, because the commands own it, while the summary and the
-        // failure reports keep the usual stderr lane. In content mode the
-        // command runs once per matching file, not once per matching line.
-        if (!parsed.options.exec.empty()) {
+        // --exec and --exec-batch turn the results into actions: the match
+        // list stays off stdout, because the commands own it, while the
+        // summary and the failure reports keep the usual stderr lane. In
+        // content mode a command acts on matching files - once per file, not
+        // once per matching line.
+        if (!parsed.options.exec.empty() || !parsed.options.exec_batch.empty()) {
             std::vector<std::string> paths;
             if (content_mode) {
                 std::set<std::string> seen;
@@ -67,7 +68,9 @@ int run(const std::vector<std::string>& args) {
             }
 
             const hyperfinder::ExecResult executed =
-                hyperfinder::runExecPerMatch(parsed.options.exec, paths);
+                parsed.options.exec_batch.empty()
+                    ? hyperfinder::runExecPerMatch(parsed.options.exec, paths)
+                    : hyperfinder::runExecBatch(parsed.options.exec_batch, paths);
 
             hyperfinder::writeSummary(stats, count);
             for (const std::string& failure : executed.failures)

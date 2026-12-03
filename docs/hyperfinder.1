@@ -1,6 +1,6 @@
 .\" Manual page for hyperfinder.
 .\" Render with: man ./hyperfinder.1
-.TH HYPERFINDER 1 "December 2026" "hyperfinder 1.5.0" "User Commands"
+.TH HYPERFINDER 1 "December 2026" "hyperfinder 1.6.0" "User Commands"
 .SH NAME
 hyperfinder \- multi-threaded command-line file finder
 .SH SYNOPSIS
@@ -244,6 +244,23 @@ With
 .BR \-\-content ,
 the command runs once per matching file.
 .TP
+.B \-\-exec\-batch " " \fICOMMAND\fR
+Run
+.I COMMAND
+once with every match on its command line instead of once per match.
+A token that is exactly
+.B {}
+becomes one argument per path, a token that only contains
+.B {}
+gets the paths joined by single spaces (for programs that parse the string),
+and a command without
+.B {}
+gets the paths appended (xargs style).
+Nothing runs when there is no match.
+The spawn, PATH lookup and exit-status rules are the same as
+.BR \-\-exec ;
+the single command's exit status decides whether the run counts as failed.
+.TP
 .B \-\-color " " \fIMODE\fR
 When to colour output:
 .B auto
@@ -256,7 +273,9 @@ Only the matched part of the name is highlighted.
 .TP
 .B 0
 At least one match and, with
-.BR \-\-exec ,
+.B \-\-exec
+or
+.BR \-\-exec\-batch ,
 every command exited 0.
 .TP
 .B 1
@@ -266,6 +285,8 @@ The search ran and found nothing; not an error.
 Usage error or runtime failure, for example a root that cannot be read, or at
 least one
 .B \-\-exec
+or
+.B \-\-exec\-batch
 command that exited non\-zero.
 .SH ENVIRONMENT
 .TP

@@ -235,6 +235,21 @@ if(NOT WIN32)
     hyperfinder_cli_test(cli_exec_refuses_count
         CODE 2 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec|true|--count
         STDERR "exec")
+
+    # --exec-batch runs ONE command with every path: echo prints all seven
+    # matches on a single line, which also proves the match list stayed off
+    # stdout and the summary stayed on stderr.
+    hyperfinder_cli_test(cli_exec_batch_single_run
+        CODE 0 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec-batch|echo
+        STDOUT "cli_fixture" STDERR "7 matches")
+
+    hyperfinder_cli_test(cli_exec_batch_failure_is_exit_2
+        CODE 2 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec-batch|false
+        STDERR "exited with status")
+
+    hyperfinder_cli_test(cli_exec_refuses_batch_pairing
+        CODE 2 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec|true|--exec-batch|true
+        STDERR "exec-batch")
 endif()
 
 # UTF-8 round trip: Persian, accented and emoji names. The literals live in the

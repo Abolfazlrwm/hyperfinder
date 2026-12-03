@@ -5,6 +5,20 @@ the JSON shape are stable; breaking changes, if they ever happen, land in a
 2.0 and are called out here. The CMake package uses SameMajorVersion, so a
 consumer asking for 1.x never silently gets 2.x.
 
+## [1.6.0] - 2026-12-03
+
+### Added
+
+- `--exec-batch COMMAND...`: run one command with every match on its command
+  line instead of one run per match. A token that is exactly `{}` fans out
+  into one argument per path (`--exec-batch tar cf out.tar {}`), a token that
+  only contains `{}` gets the paths joined by single spaces (textually, for
+  programs that parse the string), and a template without `{}` gets the paths
+  appended, xargs style. Nothing runs when there is no match. Same no-shell
+  spawn and PATH lookup as `--exec`; the single command's exit status decides
+  the failure report and the exit code. Mutually exclusive with `--exec` and
+  the output options.
+
 ## [1.5.0] - 2026-12-03
 
 ### Added

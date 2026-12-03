@@ -17,6 +17,7 @@ _hyperfinder() {
         '--type=[only report these kinds: any combination of f, d and l]:kinds:(f d l fd fl dl fdl):'
         '--quiet[print nothing; the exit code tells whether anything matched]'
         '--exec=[run this command for every match; {} becomes the path; everything after it is the command]:command:_command_names -e'
+        '--exec-batch=[run this command once with every match; a bare {} becomes one argument per path; put it last]:command:_command_names -e'
         '*'--exclude='[glob pattern to exclude; repeatable]:pattern:'
         '*'--ext='[file extension to keep; repeatable]:extension:'
         '--hidden[also descend into and report hidden entries]'

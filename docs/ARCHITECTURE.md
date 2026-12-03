@@ -96,7 +96,10 @@ posix_spawnp and CreateProcessW take the pieces as they are - no shell joins
 them, so a file named "x; rm -rf ~" stays an argument - the program name is
 looked up on PATH, and every failure is collected the way the searcher
 collects its own: reported on stderr, counted, and turned into exit code 2 at
-the end.
+the end. `--exec-batch` is the same runner used once: a bare `{}` token fans
+out into one argument per path, a token that only contains `{}` gets the
+paths joined textually (for programs that parse the string), and a template
+without the placeholder gets the whole list appended.
 
 ## Errors and exit codes
 

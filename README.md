@@ -24,6 +24,7 @@ walking it sequentially.
 - `--absolute` for absolute output paths
 - `--quiet` for exit-code-only probing that stops at the first match
 - `--exec` runs a command per match (`{}` is the path, spawned without a shell)
+- `--exec-batch` runs one command with every match on its command line
 - `--follow-symlinks` with cycle detection (off by default)
 - Deterministic, sorted output
 - Machine output: `--json` (NDJSON) and `--print0`
