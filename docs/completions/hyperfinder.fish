@@ -11,6 +11,8 @@ complete -c hyperfinder -l regex -d 'Treat the query as a regular expression on 
 complete -c hyperfinder -l max-depth -r -d 'Levels of directories to descend; 0 = entries inside the root only'
 complete -c hyperfinder -l max-results -r -d 'Stop after this many matches; 0 means no limit'
 complete -c hyperfinder -l absolute -d 'Print absolute paths instead of paths under the search root'
+complete -c hyperfinder -l type -r -d 'Only report these kinds: any combination of f (files), d (dirs), l (links)'
+complete -c hyperfinder -l quiet -d 'Print nothing; the exit code tells whether anything matched'
 complete -c hyperfinder -l exclude -r -d 'Glob pattern to exclude; repeatable'
 complete -c hyperfinder -l ext -r -d 'File extension to keep; repeatable'
 complete -c hyperfinder -l hidden -d 'Also descend into and report hidden entries'

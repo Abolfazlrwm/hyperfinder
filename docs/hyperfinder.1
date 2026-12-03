@@ -1,6 +1,6 @@
 .\" Manual page for hyperfinder.
 .\" Render with: man ./hyperfinder.1
-.TH HYPERFINDER 1 "November 2026" "hyperfinder 1.3.0" "User Commands"
+.TH HYPERFINDER 1 "December 2026" "hyperfinder 1.4.0" "User Commands"
 .SH NAME
 hyperfinder \- multi-threaded command-line file finder
 .SH SYNOPSIS
@@ -100,6 +100,28 @@ The leading dot is optional and comparison is case\-insensitive; only the last
 extension of a name is considered.
 Repeatable; an empty value means "any".
 .TP
+.B \-\-type " " \fIKINDS\fR
+Only report entries of these kinds:
+.B f
+(regular files),
+.B d
+(directories) and
+.B l
+(links), given as one combined word such as
+.B fd
+\- the same style as
+.BR find 's
+.B \-type .
+The default is
+.B f
+alone, so existing invocations are unaffected.
+Name filters (the query, glob or regex, \-\-exclude, \-\-hidden and
+\-\-max\-depth) apply to every reported kind; size, time and content filters
+are file concepts and only ever select regular files.
+A directory is reported under its own name and is still descended into; a
+link is reported under its own name and is never looked through without
+\-\-follow\-symlinks.
+.TP
 .B \-\-hidden
 Also descend into hidden directories and report hidden files.
 Without it, entries whose name starts with a dot are skipped.
@@ -166,6 +188,20 @@ hits - comes out absolute.
 .TP
 .B \-\-count
 Print only the number of matches.
+.TP
+.B \-\-quiet
+Print nothing at all and answer through the exit code only:
+.B 0
+when something matched,
+.B 1
+when nothing did.
+The walk stops after the first match, so probing a huge tree for a name costs
+one early exit instead of a full scan.
+Mutually exclusive with
+.BR \-\-count ,
+.B \-\-json
+and
+.BR \-\-print0 .
 .TP
 .B \-\-json
 Write one JSON object per line (NDJSON):

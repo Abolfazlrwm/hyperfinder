@@ -14,6 +14,8 @@ _hyperfinder() {
         '--max-depth=[levels of directories to descend; 0 = entries inside the root only]:depth:'
         '--max-results=[stop after this many matches; 0 means no limit]:count:'
         '--absolute[print absolute paths instead of paths under the search root]'
+        '--type=[only report these kinds: any combination of f, d and l]:kinds:(f d l fd fl dl fdl):'
+        '--quiet[print nothing; the exit code tells whether anything matched]'
         '*'--exclude='[glob pattern to exclude; repeatable]:pattern:'
         '*'--ext='[file extension to keep; repeatable]:extension:'
         '--hidden[also descend into and report hidden entries]'
