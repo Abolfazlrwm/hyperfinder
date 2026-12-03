@@ -16,6 +16,11 @@ _hyperfinder() {
             COMPREPLY=($(compgen -W "f d l fd fl dl fdl" -- "$cur"))
             return
             ;;
+        --exec)
+            # The command template: complete program names.
+            COMPREPLY=($(compgen -c -- "$cur"))
+            return
+            ;;
         -j|--threads|--max-depth|--max-results)
             # A plain number; offer nothing.
             return
@@ -31,9 +36,10 @@ _hyperfinder() {
         -*)
             COMPREPLY=($(compgen -W "--help --version --threads --ignore-case
                 --case-sensitive --glob --regex --max-depth --max-results
-                --absolute --type --quiet --exclude --ext --hidden --min-size
-                --max-size --newer-than --content --content-max-size
-                --follow-symlinks --count --json --print0 --no-color --color" -- "$cur"))
+                --absolute --type --quiet --exec --exclude --ext --hidden
+                --min-size --max-size --newer-than --content
+                --content-max-size --follow-symlinks --count --json --print0
+                --no-color --color" -- "$cur"))
             ;;
         *)
             COMPREPLY=($(compgen -f -- "$cur"))

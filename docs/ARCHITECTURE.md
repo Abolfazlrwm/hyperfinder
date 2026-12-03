@@ -90,7 +90,13 @@ unfiltered scan pays nothing for them. `--content` reads regular files in
 64 KiB chunks, probes the first 8 KiB for a NUL (binary files are skipped
 without a read of the rest), and skips files above `--content-max-size`.
 `--quiet` folds into `--max-results 1`: the exit code is the whole answer, so
-the walk stops spending work at the first match.
+the walk stops spending work at the first match. `--exec` hands the results to
+a runner that spawns one process per match, sequentially and in order.
+posix_spawnp and CreateProcessW take the pieces as they are - no shell joins
+them, so a file named "x; rm -rf ~" stays an argument - the program name is
+looked up on PATH, and every failure is collected the way the searcher
+collects its own: reported on stderr, counted, and turned into exit code 2 at
+the end.
 
 ## Errors and exit codes
 

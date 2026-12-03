@@ -23,6 +23,7 @@ walking it sequentially.
 - `--content` searches inside files and reports `path:line:text`
 - `--absolute` for absolute output paths
 - `--quiet` for exit-code-only probing that stops at the first match
+- `--exec` runs a command per match (`{}` is the path, spawned without a shell)
 - `--follow-symlinks` with cycle detection (off by default)
 - Deterministic, sorted output
 - Machine output: `--json` (NDJSON) and `--print0`

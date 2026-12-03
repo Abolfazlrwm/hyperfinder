@@ -1,6 +1,6 @@
 .\" Manual page for hyperfinder.
 .\" Render with: man ./hyperfinder.1
-.TH HYPERFINDER 1 "December 2026" "hyperfinder 1.4.0" "User Commands"
+.TH HYPERFINDER 1 "December 2026" "hyperfinder 1.5.0" "User Commands"
 .SH NAME
 hyperfinder \- multi-threaded command-line file finder
 .SH SYNOPSIS
@@ -222,6 +222,28 @@ Cannot be combined with
 Disable colour output; the same as
 .BR \-\-color=never .
 .TP
+.B \-\-exec " " \fICOMMAND\fR
+Run
+.I COMMAND
+once per match instead of printing the match list.
+Everything after
+.B \-\-exec
+belongs to the command, so put it last.
+A
+.B {}
+in any argument becomes the path, and a command without one gets the path
+appended (xargs style).
+The program is spawned directly, never through a shell, so a path such as
+.B "x; rm -rf ~"
+stays one argument, and the program name is looked up on
+.B PATH
+the way a shell would.
+Runs are sequential and in order; a command that exits non\-zero is reported
+on stderr, does not stop the remaining runs, and turns the exit status into 2.
+With
+.BR \-\-content ,
+the command runs once per matching file.
+.TP
 .B \-\-color " " \fIMODE\fR
 When to colour output:
 .B auto
@@ -233,13 +255,18 @@ Only the matched part of the name is highlighted.
 .SH EXIT STATUS
 .TP
 .B 0
-At least one match.
+At least one match and, with
+.BR \-\-exec ,
+every command exited 0.
 .TP
 .B 1
 The search ran and found nothing; not an error.
 .TP
 .B 2
-Usage error or runtime failure, for example a root that cannot be read.
+Usage error or runtime failure, for example a root that cannot be read, or at
+least one
+.B \-\-exec
+command that exited non\-zero.
 .SH ENVIRONMENT
 .TP
 .B NO_COLOR

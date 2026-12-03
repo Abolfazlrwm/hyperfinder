@@ -16,6 +16,7 @@ _hyperfinder() {
         '--absolute[print absolute paths instead of paths under the search root]'
         '--type=[only report these kinds: any combination of f, d and l]:kinds:(f d l fd fl dl fdl):'
         '--quiet[print nothing; the exit code tells whether anything matched]'
+        '--exec=[run this command for every match; {} becomes the path; everything after it is the command]:command:_command_names -e'
         '*'--exclude='[glob pattern to exclude; repeatable]:pattern:'
         '*'--ext='[file extension to keep; repeatable]:extension:'
         '--hidden[also descend into and report hidden entries]'
