@@ -165,6 +165,63 @@ TEST_CASE("FileSearcher: --absolute reports absolute paths") {
     CHECK(fs::path(searcher.results()[0]).is_absolute());
 }
 
+TEST_CASE("FileSearcher: --type d reports matching directories and still descends") {
+    TempTree tree("type_dirs");
+    tree.makeDir("target_dir");
+    tree.makeFile("target_dir/inner_target.txt");
+    tree.makeFile("plain.txt");
+
+    Options options;
+    options.query = "target";
+    options.root = tree.root().u8string();
+
+    // The historic default: files only, so the directory never appears.
+    FileSearcher plain(options);
+    plain.search();
+    REQUIRE(plain.results().size() == 1);
+    CHECK(plain.results()[0].find("inner_target.txt") != std::string::npos);
+
+    // Directories only: the directory is reported under its own name, and the
+    // file inside it is not.
+    options.types = "d";
+    FileSearcher dirs(options);
+    dirs.search();
+    REQUIRE(dirs.results().size() == 1);
+    CHECK(dirs.results()[0].find("target_dir") != std::string::npos);
+
+    // Both kinds: the directory and the file inside it both come out - the
+    // descent is independent of whether the directory itself matched.
+    options.types = "df";
+    FileSearcher both(options);
+    both.search();
+    CHECK(both.results().size() == 2);
+}
+
+TEST_CASE("FileSearcher: --type l reports links without following them") {
+#if defined(_WIN32)
+    CHECK(true);  // link creation needs privileges on Windows; junctions cover
+                  // the same code path in the cycle tests
+#else
+    TempTree tree("type_links");
+    tree.makeFile("real.txt");
+    std::error_code link_ec;
+    fs::create_symlink(tree.root() / "real.txt", tree.root() / "alias.txt", link_ec);
+    REQUIRE_FALSE(link_ec);
+
+    Options options;
+    options.query = "alias";
+    options.root = tree.root().u8string();
+    options.types = "l";
+    FileSearcher links(options);
+    links.search();
+
+    // The link is reported by its own name, and the target file was never
+    // read: without --follow-symlinks the scan does not look through it.
+    REQUIRE(links.results().size() == 1);
+    CHECK(links.results()[0].find("alias.txt") != std::string::npos);
+#endif
+}
+
 TEST_CASE("FileSearcher: a root that is not a directory is an error") {
     TempTree tree("badroot");
     const fs::path file = tree.makeFile("plain.txt");

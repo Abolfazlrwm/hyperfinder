@@ -72,6 +72,43 @@ TEST_CASE("--absolute selects absolute output paths") {
     CHECK_FALSE(parse({"needle"}).options.absolute_path);
 }
 
+TEST_CASE("--type takes find-style combined kinds and rejects anything else") {
+    const auto files = parse({"--type", "f", "needle"});
+    REQUIRE(files.should_run);
+    CHECK(files.options.types == "f");
+
+    const auto mixed = parse({"--type", "dl", "needle"});
+    REQUIRE(mixed.should_run);
+    CHECK(mixed.options.types == "dl");
+
+    // Duplicates are harmless.
+    const auto duplicated = parse({"--type", "ffd", "needle"});
+    REQUIRE(duplicated.should_run);
+    CHECK(duplicated.options.types == "fd");
+
+    const auto bogus = parse({"--type", "x", "needle"});
+    CHECK_FALSE(bogus.should_run);
+    CHECK(bogus.exit_code == 2);
+    CHECK(bogus.stderr_text.find("combination of f") != std::string::npos);
+}
+
+TEST_CASE("--quiet is wired, exclusive with output options, and stops early") {
+    const auto quiet = parse({"--quiet", "needle"});
+    REQUIRE(quiet.should_run);
+    CHECK(quiet.options.quiet);
+    CHECK(quiet.options.max_results == 1);
+
+    // An explicit limit wins over the automatic first-match stop.
+    const auto limited = parse({"--quiet", "--max-results", "5", "needle"});
+    REQUIRE(limited.should_run);
+    CHECK(limited.options.max_results == 5);
+
+    const auto clash = parse({"--quiet", "--count", "needle"});
+    CHECK_FALSE(clash.should_run);
+    CHECK(clash.exit_code == 2);
+    CHECK(clash.stderr_text.find("--quiet") != std::string::npos);
+}
+
 TEST_CASE("--case-sensitive turns off the default case folding") {
     const auto result = parse({"--case-sensitive", "needle"});
 

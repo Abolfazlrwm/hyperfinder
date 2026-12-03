@@ -231,6 +231,8 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     std::size_t max_depth = kUnlimitedDepth;
     std::size_t max_results = 0;
     bool absolute_flag = false;
+    std::string type_str;
+    bool quiet_flag = false;
     std::vector<std::string> exclude;
     std::vector<std::string> extensions;
     bool include_hidden = false;
@@ -322,6 +324,16 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
 
     app.add_flag("--absolute", absolute_flag,
                  "Print absolute paths instead of paths under the search root");
+
+    // --type takes find-style combined kinds: "--type fd" searches files and
+    // directories. A plain string keeps the query and the path after it
+    // positional - a repeatable vector option would swallow them.
+    app.add_option("--type", type_str,
+                   "Only report entries of these kinds: any combination of f (files), "
+                   "d (directories) and l (links); default is f");
+
+    app.add_flag("--quiet", quiet_flag,
+                 "Print nothing; the exit code tells whether anything matched");
 
     app.add_flag("--count", count_only, "Print only the number of matches to stdout");
 
@@ -446,6 +458,26 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
 
     ParseResult result;
     result.should_run = true;
+
+    // --type takes find-style combined kinds: "fd" searches files and
+    // directories. Any other character is a typo, not a silent no-op that
+    // changes the results behind the user's back; duplicates are harmless.
+    std::string types;
+    for (const char wanted : type_str) {
+        if (std::string_view("fdl").find(wanted) == std::string_view::npos) {
+            return usageError(std::string("--type must be a combination of f (files), ") +
+                              "d (directories) and l (links); got '" + type_str + "'");
+        }
+        if (types.find(wanted) == std::string::npos) types.push_back(wanted);
+    }
+
+    // A quiet run prints nothing at all, so the output options have nothing to
+    // do and only make the invocation lie about what will happen.
+    if (quiet_flag && (count_only || json_flag || print0_flag)) {
+        return usageError(
+            "--quiet prints nothing; it cannot be combined with --count, --json or --print0");
+    }
+
     result.options.query = std::move(query);
     result.options.root = std::move(root);
     result.options.threads = threads;
@@ -470,6 +502,11 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     result.options.count_only = count_only;
     result.options.max_results = max_results;
     result.options.absolute_path = absolute_flag;
+    result.options.types = std::move(types);
+    result.options.quiet = quiet_flag;
+    // A quiet run stops after the first match: the exit code is the answer,
+    // and there is no reason to keep walking a huge tree past it.
+    if (quiet_flag && max_results == 0) result.options.max_results = 1;
     if (json_flag) {
         result.options.output_format = hyperfinder::OutputFormat::Json;
     } else if (print0_flag) {

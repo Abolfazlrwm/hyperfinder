@@ -42,6 +42,12 @@ std::string wideToUtf8(const wchar_t* text, std::size_t length) {
 }
 #endif
 
+// --type picks which entry kinds are reported. No --type keeps the historic
+// default, regular files only, so nothing changes for existing invocations.
+bool wantsType(const std::string& types, char kind) {
+    return types.empty() ? kind == 'f' : types.find(kind) != std::string::npos;
+}
+
 // A key that is identical for two paths that name the same directory.
 //
 // std::filesystem is not enough on Windows: libstdc++'s weakly_canonical only
@@ -511,10 +517,15 @@ void FileSearcher::considerEntry(const EntryRecord& entry, std::size_t depth,
     bool is_regular = entry.regular_file;
 
     if (entry.link) {
-        // A link is only ever looked through with --follow-symlinks. Without it
-        // the entry is neither a file nor a directory, which keeps the "never
-        // follow a link" guarantee and is why a junction - which Win32 reports
-        // as a directory - is not descended into.
+        // --type l reports the link itself, under its own name, whether or not
+        // the target is looked through. Without it a link stays invisible
+        // unless --follow-symlinks resolves it - that guarantee is what keeps
+        // a bare scan from ever touching a link target.
+        if (wantsType(options.types, 'l')) {
+            const bool link_name_ok = options.query.empty() || nameMatches(entry.name);
+            if (link_name_ok && matchesExtension(entry.name, options.extensions))
+                found.emplace_back(entry.full);
+        }
         if (!options.follow_symlinks) return;
         std::error_code target_ec;
         const fs::file_status target = fs::status(fs::u8path(entry.full), target_ec);
@@ -527,6 +538,12 @@ void FileSearcher::considerEntry(const EntryRecord& entry, std::size_t depth,
     }
 
     if (is_directory) {
+        // A directory is reported under its own name when --type asks for it;
+        // the descent below happens regardless of whether the name matched.
+        if (wantsType(options.types, 'd')) {
+            const bool dir_name_ok = options.query.empty() || nameMatches(entry.name);
+            if (dir_name_ok) found.emplace_back(entry.full);
+        }
         // `depth` is the level of this directory, so its children sit at
         // depth + 1 and may only be descended into while depth < max_depth.
         if (depth >= options.max_depth) return;
@@ -542,6 +559,10 @@ void FileSearcher::considerEntry(const EntryRecord& entry, std::size_t depth,
     if (!is_regular) return;
 
     filesScanned.fetch_add(1);
+    // The kind gate comes before the name filters: with --type d, regular
+    // files are neither reported nor content-scanned, but they are still
+    // counted as scanned so the summary keeps its meaning.
+    if (!wantsType(options.types, 'f')) return;
     // An empty query means "any name": --content is usually run without a name
     // filter.
     const bool name_ok = options.query.empty() || nameMatches(entry.name);

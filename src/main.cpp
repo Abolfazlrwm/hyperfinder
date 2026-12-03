@@ -46,6 +46,10 @@ int run(const std::vector<std::string>& args) {
         const std::size_t count =
             content_mode ? searcher.contentMatches().size() : searcher.results().size();
 
+        // --quiet is a probe: the exit code is the whole answer, so nothing is
+        // written to either stream.
+        if (parsed.options.quiet) return count == 0 ? 1 : 0;
+
         if (parsed.options.count_only) {
             std::cout << count << '\n';
             std::cout.flush();

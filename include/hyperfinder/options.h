@@ -73,6 +73,13 @@ struct Options {
     // descended into; a matching file is not reported.
     std::vector<std::string> exclude;
 
+    // Which entry kinds are reported, as a set of characters: f (regular
+    // files), d (directories), l (links). Empty means the historic default,
+    // files only. Name filters apply to every reported kind; size, time and
+    // content filters are file concepts and only ever select regular files.
+    // Descending into a directory is independent of reporting it.
+    std::string types;
+
     // File extensions, normalised to a leading dot and lower case. Empty means
     // "any". Only the last extension of a name is considered.
     std::vector<std::string> extensions;
@@ -113,6 +120,11 @@ struct Options {
 
     // Print only the number of matches.
     bool count_only = false;
+
+    // Print nothing at all and answer through the exit code only. Mutually
+    // exclusive with the output options, and the walk stops after the first
+    // match unless max_results says otherwise.
+    bool quiet = false;
 
     // How matches are written to stdout.
     OutputFormat output_format = OutputFormat::Lines;

@@ -176,6 +176,31 @@ hyperfinder_cli_test(cli_absolute_prints_full_paths
     CODE 0 ARGS --absolute|--glob|a.txt|${HYPERFINDER_CLI_FIXTURE}
     STDOUT "${cli_absolute_prefix}[/\\\\]a\\.txt")
 
+# --type d reports directories under their own names: only "sub" matches, the
+# hidden directory is pruned and "deep" does not contain "sub".
+hyperfinder_cli_test(cli_type_dirs
+    CODE 0 ARGS --count|--type|d|sub|${HYPERFINDER_CLI_FIXTURE}
+    STDOUT_EXACT 1)
+
+# Files stay the default kind, so --type f changes nothing.
+hyperfinder_cli_test(cli_type_files_unchanged
+    CODE 0 ARGS --count|--type|f|txt|${HYPERFINDER_CLI_FIXTURE}
+    STDOUT_EXACT 7)
+
+# --quiet answers through the exit code alone: nothing on either stream. The
+# matching case combines it with --type d, since "sub" is a directory name.
+hyperfinder_cli_test(cli_quiet_match
+    CODE 0 ARGS --quiet|--type|d|sub|${HYPERFINDER_CLI_FIXTURE}
+    EMPTY_STDOUT EMPTY_STDERR)
+
+hyperfinder_cli_test(cli_quiet_no_match
+    CODE 1 ARGS --quiet|zzzznope|${HYPERFINDER_CLI_FIXTURE}
+    EMPTY_STDOUT EMPTY_STDERR)
+
+hyperfinder_cli_test(cli_quiet_output_conflict
+    CODE 2 ARGS --quiet|--count|txt|${HYPERFINDER_CLI_FIXTURE}
+    EMPTY_STDOUT STDERR "quiet")
+
 hyperfinder_cli_test(cli_ext
     CODE 0 ARGS --count|--ext|log|.|${HYPERFINDER_CLI_FIXTURE}
     STDOUT_EXACT 2)
