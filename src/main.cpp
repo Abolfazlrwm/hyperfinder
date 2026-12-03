@@ -1,10 +1,12 @@
 #include <cstddef>
 #include <exception>
 #include <iostream>
+#include <set>
 #include <string>
 #include <vector>
 
 #include <hyperfinder/cli.h>
+#include <hyperfinder/exec_runner.h>
 #include <hyperfinder/file_searcher.h>
 
 #include "output.h"
@@ -49,6 +51,32 @@ int run(const std::vector<std::string>& args) {
         // --quiet is a probe: the exit code is the whole answer, so nothing is
         // written to either stream.
         if (parsed.options.quiet) return count == 0 ? 1 : 0;
+
+        // --exec turns the results into actions: the match list stays off
+        // stdout, because the commands own it, while the summary and the
+        // failure reports keep the usual stderr lane. In content mode the
+        // command runs once per matching file, not once per matching line.
+        if (!parsed.options.exec.empty()) {
+            std::vector<std::string> paths;
+            if (content_mode) {
+                std::set<std::string> seen;
+                for (const hyperfinder::ContentMatch& match : searcher.contentMatches())
+                    if (seen.insert(match.path).second) paths.push_back(match.path);
+            } else {
+                paths = searcher.results();
+            }
+
+            const hyperfinder::ExecResult executed =
+                hyperfinder::runExecPerMatch(parsed.options.exec, paths);
+
+            hyperfinder::writeSummary(stats, count);
+            for (const std::string& failure : executed.failures)
+                std::cerr << "hyperfinder: " << failure << '\n';
+            // A failed command is a real failure even though the search found
+            // things: scripts must be able to tell the two apart.
+            if (!executed.failures.empty()) return 2;
+            return count == 0 ? 1 : 0;
+        }
 
         if (parsed.options.count_only) {
             std::cout << count << '\n';

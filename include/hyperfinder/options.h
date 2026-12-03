@@ -126,6 +126,12 @@ struct Options {
     // match unless max_results says otherwise.
     bool quiet = false;
 
+    // The command --exec runs once per match, split into tokens the way the
+    // user wrote them: every "{}" becomes the path, and a template without one
+    // gets the path appended. Empty disables the feature. The command is
+    // spawned directly, never through a shell.
+    std::vector<std::string> exec;
+
     // How matches are written to stdout.
     OutputFormat output_format = OutputFormat::Lines;
 

@@ -233,6 +233,7 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     bool absolute_flag = false;
     std::string type_str;
     bool quiet_flag = false;
+    std::vector<std::string> exec_template;
     std::vector<std::string> exclude;
     std::vector<std::string> extensions;
     bool include_hidden = false;
@@ -345,6 +346,14 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
         "--print0", print0_flag, "Terminate records with NUL instead of a newline (for xargs -0)");
     json_option->excludes(print0_option);
     print0_option->excludes(json_option);
+
+    // --exec is deliberately greedy: everything after it belongs to the
+    // command, which is why every other option and the query have to come
+    // first (the same contract fd has). The greedy vector is exactly the
+    // behaviour a command template needs.
+    app.add_option("--exec", exec_template,
+                   "Run this command for every match; {} becomes the path (appended when "
+                   "absent); put it last - everything after it is the command");
 
     auto* no_color_option =
         app.add_flag("--no-color", no_color, "Disable colour output (same as --color=never)");
@@ -478,6 +487,15 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
             "--quiet prints nothing; it cannot be combined with --count, --json or --print0");
     }
 
+    // --exec replaces the match list with actions: the output options would
+    // print results the commands have already consumed, and --quiet would
+    // silence exactly the feedback a failing command needs.
+    if (!exec_template.empty() && (count_only || json_flag || print0_flag || quiet_flag)) {
+        return usageError(
+            "--exec runs a command per match; it cannot be combined with --count, --json, "
+            "--print0 or --quiet");
+    }
+
     result.options.query = std::move(query);
     result.options.root = std::move(root);
     result.options.threads = threads;
@@ -504,6 +522,7 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     result.options.absolute_path = absolute_flag;
     result.options.types = std::move(types);
     result.options.quiet = quiet_flag;
+    result.options.exec = std::move(exec_template);
     // A quiet run stops after the first match: the exit code is the answer,
     // and there is no reason to keep walking a huge tree past it.
     if (quiet_flag && max_results == 0) result.options.max_results = 1;

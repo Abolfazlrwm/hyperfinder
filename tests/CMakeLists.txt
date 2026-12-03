@@ -24,6 +24,7 @@ add_executable(hyperfinder_tests
     test_match.cpp
     test_thread_pool.cpp
     test_file_searcher.cpp
+    test_exec_runner.cpp
     test_filters.cpp
     test_cli.cpp
     test_json.cpp
@@ -216,6 +217,25 @@ hyperfinder_cli_test(cli_hidden_skipped_by_default
 hyperfinder_cli_test(cli_hidden_included
     CODE 0 ARGS --count|--hidden|hidden|${HYPERFINDER_CLI_FIXTURE}
     STDOUT_EXACT 2)
+
+# --exec runs the command once per match, keeps the match list off stdout and
+# turns a failing command into exit code 2. The query and the path come first,
+# because everything after --exec belongs to the command. true and false do not
+# exist on Windows, so these cases stay POSIX-only; the spawn machinery itself
+# is covered by the doctest suite on every platform.
+if(NOT WIN32)
+    hyperfinder_cli_test(cli_exec_runs_once_per_match
+        CODE 0 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec|true
+        EMPTY_STDOUT STDERR "7 matches")
+
+    hyperfinder_cli_test(cli_exec_failure_is_exit_2
+        CODE 2 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec|false
+        STDERR "exited with status")
+
+    hyperfinder_cli_test(cli_exec_refuses_count
+        CODE 2 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec|true|--count
+        STDERR "exec")
+endif()
 
 # UTF-8 round trip: Persian, accented and emoji names. The literals live in the
 # script because a non-ASCII argument does not survive CTest's command line on

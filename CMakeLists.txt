@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(hyperfinder
-    VERSION 1.4.0
+    VERSION 1.5.0
     DESCRIPTION "Multi-threaded file finder"
     HOMEPAGE_URL "https://github.com/Abolfazlrwm/hyperfinder"
     LANGUAGES CXX
@@ -122,6 +122,7 @@ endfunction()
 # ---------------------------------------------------------------------------
 add_library(hyperfinder_core STATIC
     src/cli.cpp
+    src/exec_runner.cpp
     src/file_searcher.cpp
     src/json.cpp
     src/match.cpp
