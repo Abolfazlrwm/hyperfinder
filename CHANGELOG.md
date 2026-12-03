@@ -5,6 +5,19 @@ the JSON shape are stable; breaking changes, if they ever happen, land in a
 2.0 and are called out here. The CMake package uses SameMajorVersion, so a
 consumer asking for 1.x never silently gets 2.x.
 
+## [1.5.0] - 2026-12-03
+
+### Added
+
+- `--exec COMMAND...`: run a command once per match instead of printing the
+  match list. `{}` in any argument becomes the path (a template without one
+  gets the path appended, xargs style), the program is spawned directly
+  through posix_spawnp/CreateProcessW - never through a shell, so a file named
+  "x; rm -rf ~" stays an argument - and is looked up on PATH the way a shell
+  would. Runs are sequential and in order; a failing command is reported on
+  stderr, does not stop the remaining runs, and makes the exit code 2. In
+  `--content` mode the command runs once per matching file.
+
 ## [1.4.0] - 2026-12-03
 
 ### Added
