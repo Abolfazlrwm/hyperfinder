@@ -1,5 +1,16 @@
 # Security Policy
 
+## Supported Versions
+
+Hyperfinder follows semantic versioning. The current supported release
+line is **1.7.x**; security fixes are made against the latest release in
+that line. Older release lines are not guaranteed to receive backports.
+
+| Version | Supported |
+| ------- | --------- |
+| 1.7.x   | :white_check_mark: |
+| 1.6.x and earlier | :x: (upgrade to 1.7.x) |
+
 ## Reporting a vulnerability
 
 Please do **not** open a public issue for a security vulnerability.
