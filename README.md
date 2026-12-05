@@ -93,7 +93,7 @@ A container image is built and scanned (trivy gate on critical and high
 findings) by CI with every release:
 
 ```bash
-docker run --rm ghcr.io/abolfazlrwm/hyperfinder:v1.3.0 --count --ext log .
+docker run --rm ghcr.io/abolfazlrwm/hyperfinder:v1.7.0 --count --ext log .
 ```
 
 The image carries the executable, this README, the license, the man page and
