@@ -25,7 +25,8 @@ walking it sequentially.
 - `--content` searches inside files and reports `path:line:text`
 - `--absolute` for absolute output paths
 - `--quiet` for exit-code-only probing that stops at the first match
-- `--exec` runs a command per match (`{}` is the path, spawned without a shell)
+- `--exec` runs a command per match (`{}` is the path, spawned without a shell;
+  every token after the flag, dashes included, belongs to the command)
 - `--exec-batch` runs one command with every match on its command line
 - `--sort size` / `--sort mtime` order results largest-first / newest-first
 - `--follow-symlinks` with cycle detection (off by default)
@@ -237,6 +238,10 @@ $ hyperfinder --older-than 30d --ext log /var/log
   `xargs -0`. A content record is `path:line:text`.
 - `--json` and `--print0` reject each other, and neither can be combined with
   `--count`. Neither format is coloured.
+- **On a terminal**, control characters in names and content lines (ESC, the
+  rest of C0, DEL and the C1 range) are shown as `?`, so a hostile file name
+  cannot retitle the window or rewrite the screen. Pipes, `--json` and
+  `--print0` always carry the exact bytes.
 - **stderr** carries the summary, warnings about skipped paths, and errors.
 - Line endings are `\n` on every platform, including when stdout is redirected
   on Windows.
@@ -317,6 +322,14 @@ are deliberately narrower than "Unicode support" would suggest.
 - **`--max-depth` counts directory levels.** The root is level 0, so `0` reports
   its direct entries and descends no further, `1` also enters each first-level
   subdirectory, and so on.
+- **`--exec` and `--exec-batch` take the rest of the line verbatim**, so
+  `--exec grep -n TODO {}` passes `-n` to grep. Options for hyperfinder go before
+  the flag. On Windows a bare program name is looked up on `PATH` (with
+  `PATHEXT`) and in the system directories, never in the current directory, so
+  a planted `git.exe` in the tree cannot run in place of the real one; a `.bat`
+  or `.cmd` target runs through `cmd.exe` with every argument quoted, and an
+  argument `cmd.exe` would still interpret (`%`, a quote, a line break) fails
+  that run instead of reaching the interpreter.
 - **Links are not followed** unless `--follow-symlinks` is given. Following a
   link to a directory also makes symlinked *files* visible, since the target is
   what gets classified. Cycles are detected by comparing each directory's final
@@ -407,33 +420,15 @@ CMake 4.4.4, Ninja**.
   through `std::filesystem` without a `\\?\` prefix. Deep trees are scanned up
   to the limit and the remaining paths are counted in the summary, but files
   beyond it are not found. Long-path support is on the roadmap.
-- **Windows scans are slower than Linux ones.** The reparse-point check that
-  keeps junctions from being followed costs one `GetFileAttributesW` per entry.
-  A `FindFirstFileExW`-based walk is planned for the performance phase.
 - **Case folding is ASCII-only** (see above), for file names and for
   `--content` alike: `Straße`/`STRASSE` and `CAFÉ`/`café` do not match.
-- **`.gitignore` rules are not applied.** This is a deliberate decision, not an
-  oversight; see the note below.
+- **`--gitignore` reads `.gitignore` files and `.git/info/exclude` only.** The
+  global `core.excludesFile` and other tools' `.ignore` files are not read, and
+  a nested repository (a submodule) still sees its parent's rules.
 - **`--exclude` matches names, not paths**, so `--exclude build/*` does not mean
   what it does in a shell; exclude the directory name instead.
 - Following a link makes the same file reachable under two names, and both are
   reported; only directory cycles are suppressed.
-
-### Why `.gitignore` is not supported yet
-
-Tools like `fd` and `ripgrep` skip paths that a repository's `.gitignore` rules
-exclude, and that is genuinely useful. Implementing it correctly is harder than
-it looks: the full semantics include negation (`!pattern`), anchoring (`/`),
-directory-only patterns (trailing `/`), nested `.gitignore` files that apply only
-below their own directory, precedence between files, `**` globs, and the global
-and per-repository excludes in `.git/config`. A partial implementation that
-handles the common cases but silently gets precedence or negation wrong is worse
-than none: it hides files a user expects to find and gives no indication why.
-
-So `hyperfinder` does not read `.gitignore` yet. Until it does, the explicit
-`--exclude` flag is the supported way to prune a tree, and it does exactly what
-it says. A correct `.gitignore` implementation is on the roadmap; a half-correct
-one is not.
 
 ## License
 

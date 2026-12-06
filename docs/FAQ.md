@@ -21,7 +21,8 @@ Because the default must never be a scan that does not end. A symlink (or a
 Windows junction) pointing back at an ancestor turns an unguarded walk into an
 infinite loop. With `--follow-symlinks` the walk records every directory it
 reaches - canonicalised through the OS on Windows, which resolves junctions
-too - and reports a cycle as a warning instead of recursing into it.
+too - and silently skips a directory it has already reached instead of
+recursing into it again. A cycle is not an error, so it is not reported.
 
 ## Why is case folding ASCII-only?
 
@@ -36,10 +37,11 @@ distinction matters.
 
 The walk checks the limit cooperatively: once enough matches are recorded, no
 new directory work starts, and workers already inside a directory stop
-between entries. Directories in flight when the flag goes up may still add a
-few matches; name-mode output is then truncated to exactly the limit, and
-content-mode results are never split in the middle of a file. In content mode
-the limit counts matching files, not matching lines.
+between entries. Directories and files in flight when the flag goes up may
+still add a few matches; the merge sorts them and keeps exactly the limit, in
+path order. In content mode the limit counts matching files, not matching
+lines: a dropped file takes all of its lines with it, and a kept file keeps
+all of them, so no file is ever split in half.
 
 ## Why does the summary go to stderr?
 

@@ -60,8 +60,9 @@ Two consequences worth knowing before changing things:
 - `--max-results` is cooperative: workers check `stopRequested` between
   entries, the merge raises the flag once enough matches are recorded, and
   directories already in flight finish but stop spawning work. The merge
-  truncates name-mode results to exactly the limit; content-mode results are
-  not split mid-file, so a file's lines always arrive together. With
+  sorts and then truncates to exactly the limit in both modes; in content
+  mode the unit is a file, so a file's lines always arrive together or not at
+  all. With
   `--sort size` or `--sort mtime` the cooperative stop never fires, because a
   global order needs every match; the limit then truncates after the sort and
   means top-N.
