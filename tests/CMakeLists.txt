@@ -29,6 +29,7 @@ add_executable(hyperfinder_tests
     test_cli.cpp
     test_json.cpp
     test_stress.cpp
+    test_terminal_text.cpp
 )
 target_link_libraries(hyperfinder_tests PRIVATE hyperfinder::core hyperfinder_runtime doctest::doctest)
 hyperfinder_set_warnings(hyperfinder_tests)

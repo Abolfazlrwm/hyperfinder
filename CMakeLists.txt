@@ -126,6 +126,7 @@ add_library(hyperfinder_core STATIC
     src/file_searcher.cpp
     src/json.cpp
     src/match.cpp
+    src/terminal_text.cpp
     src/thread_pool.cpp
 )
 add_library(hyperfinder::core ALIAS hyperfinder_core)
