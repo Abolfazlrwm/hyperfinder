@@ -3,13 +3,13 @@
 ## Supported Versions
 
 Hyperfinder follows semantic versioning. The current supported release
-line is **1.7.x**; security fixes are made against the latest release in
+line is **1.8.x**; security fixes are made against the latest release in
 that line. Older release lines are not guaranteed to receive backports.
 
 | Version | Supported |
 | ------- | --------- |
-| 1.7.x   | :white_check_mark: |
-| 1.6.x and earlier | :x: (upgrade to 1.7.x) |
+| 1.8.x   | :white_check_mark: |
+| 1.7.x and earlier | :x: (upgrade to 1.8.x) |
 
 ## Reporting a vulnerability
 

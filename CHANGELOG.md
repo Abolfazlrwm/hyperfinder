@@ -5,6 +5,77 @@ the JSON shape are stable; breaking changes, if they ever happen, land in a
 2.0 and are called out here. The CMake package uses SameMajorVersion, so a
 consumer asking for 1.x never silently gets 2.x.
 
+## [1.8.0] - 2026-12-06
+
+A hardening release: two Windows security fixes in `--exec`, terminal-safe
+output, several correctness fixes found by reproducing them first, and two
+new filters. Every change keeps the 1.x command line and JSON shape; the
+only behaviour that moves is listed under "Changed".
+
+### Security
+
+- **Windows: `--exec`/`--exec-batch` no longer run a program from the current
+  directory.** `CreateProcessW` was called without an application name, so its
+  own search order applied and the current directory came before `PATH`: a
+  `git.exe` planted in the searched tree ran instead of the real one (the class
+  of CVE-2021-3013). Bare names are now resolved against `PATH` with `PATHEXT`
+  and then the system directories only; `.\tool.exe` still works.
+- **Windows: a file name can no longer inject a command into a batch script.**
+  A `.bat`/`.cmd` target was handed to `cmd.exe`, which re-parses the line, so a
+  file named `a&calc.txt` started `calc` (the "BatBadBut" class). Batch targets
+  now run through an explicit `cmd.exe /d /v:OFF /s /c` with every argument
+  quoted; an argument containing `%`, a quote or a line break fails that run.
+- **Terminal output is neutralised.** On a terminal, control characters in
+  file names and content lines (ESC and the rest of C0, DEL, the C1 range)
+  are printed as `?`, so a hostile name or log line cannot retitle the window,
+  clear the screen or hide output. Pipes, `--json` and `--print0` are
+  byte-exact as before.
+
+### Added
+
+- `--gitignore`: skip what git ignores - every `.gitignore` in the tree, the
+  ones between the repository root and the search root, and
+  `.git/info/exclude` - with git's precedence, negation, anchoring,
+  directory-only rules and `**`. Matching is a port of git's own wildmatch.
+  Ignored directories are pruned, and `.git` is never entered. Opt-in; on this
+  repository the output equals `git ls-files -co --exclude-standard`.
+- `--older-than WHEN`: the complement of `--newer-than` (same window or date
+  syntax, strictly before the cutoff). Together they select a time window, and
+  an empty window is a usage error.
+
+### Fixed
+
+- `--exec` and `--exec-batch` could not pass any option-like argument
+  (`--exec grep -n TODO` failed with "-n was not expected"): everything after
+  the flag is now the command, verbatim, as documented.
+- Windows: arguments starting with `/` were parsed as Windows-style options
+  (`--exec cmd /c ...`, a root such as `/data`). That undocumented CLI11 mode
+  is off.
+- `--content` with `--max-results N` reported more than N files when several
+  were being read as the limit hit; the limit is now exact in both modes and is
+  applied after sorting.
+- A `FileSearcher` reused after a `--max-results` search returned nothing on
+  every later `search()`.
+- Windows: a scan stopped early by `--max-results` could warn that paths
+  "could not be read" (a stale `GetLastError`).
+- Windows: every reparse point was treated as a link, which hid app execution
+  aliases (`python.exe`, `winget.exe` in `WindowsApps`) and other non-link
+  reparse files. Only symlinks, junctions and WSL links are links now.
+- Windows: the console code page was left at UTF-8 after hyperfinder exited;
+  the original page is restored on exit and on Ctrl+C.
+- The one MSVC warning in the tree (C4996, `getenv`) is gone.
+
+### Changed
+
+- An output option written *after* `--exec` is now part of the command, as the
+  documentation always said; put hyperfinder's own options before the flag.
+
+### Documentation
+
+- The FAQ said a symlink cycle is reported as a warning; it is skipped
+  silently. The README no longer lists the `FindFirstFileExW` walk (shipped in
+  1.0.0) as planned, nor `.gitignore` as unsupported.
+
 ## [1.7.0] - 2026-12-03
 
 ### Added
