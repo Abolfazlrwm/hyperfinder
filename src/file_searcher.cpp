@@ -242,6 +242,15 @@ std::string truncateLine(std::string_view line, std::size_t max) {
 
 namespace hyperfinder {
 
+#if defined(_WIN32)
+bool isLinkReparseTag(std::uint32_t tag) noexcept {
+    // Bit 29 of a reparse tag is Microsoft's "name surrogate" flag: the entry
+    // stands in for another named entity. IsReparseTagNameSurrogate tests the
+    // same bit; spelled out so the rule is visible where it is applied.
+    return (tag & 0x20000000u) != 0;
+}
+#endif
+
 FileSearcher::FileSearcher(Options opts)
     : options(std::move(opts)),
       query(options.ignore_case ? toLowerAscii(options.query) : options.query),
@@ -656,6 +665,7 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
 
     std::string name;
     std::string full;
+    bool stopped_early = false;
     do {
         const wchar_t* wide_name = data.cFileName;
         // FindFirstFileExW lists "." and ".."; directory_iterator does not.
@@ -669,14 +679,23 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
         full += name;
 
         // Same between-entry check as the POSIX enumerator.
-        if (stopRequested.load(std::memory_order_relaxed)) break;
+        if (stopRequested.load(std::memory_order_relaxed)) {
+            stopped_early = true;
+            break;
+        }
 
         EntryRecord record;
         record.name = name;
         record.full = full;
         record.hidden =
             (data.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN) != 0 || isHiddenByName(name);
-        record.link = (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+        // Only name-surrogate reparse points (symbolic links, junctions, WSL
+        // links) redirect to another entry. App execution aliases, dedup and
+        // cloud placeholders and WOF-compressed files are reparse points too,
+        // but they ARE the file: classifying them as links hid every alias in
+        // WindowsApps (python.exe, winget.exe, ...) from a plain search.
+        record.link = (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+                      isLinkReparseTag(data.dwReserved0);
         record.directory = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
         record.regular_file = !record.directory && !record.link;
         record.size_known = true;
@@ -688,8 +707,11 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
     } while (::FindNextFileW(handle, &data));
 
     // A listing that stops early loses entries silently, so a real failure is
-    // counted rather than ignored.
-    if (::GetLastError() != ERROR_NO_MORE_FILES) skippedPaths.fetch_add(1);
+    // counted rather than ignored. GetLastError is only meaningful when
+    // FindNextFileW itself ended the loop: after a deliberate --max-results
+    // stop it holds whatever the last unrelated call left there, which used
+    // to surface as a bogus "could not be read" warning.
+    if (!stopped_early && ::GetLastError() != ERROR_NO_MORE_FILES) skippedPaths.fetch_add(1);
 
     ::FindClose(handle);
 }
@@ -791,6 +813,9 @@ void FileSearcher::search() {
     filesScanned.store(0);
     directoriesScanned.store(0);
     skippedPaths.store(0);
+    // A previous search that hit --max-results left the flag up; without the
+    // reset every later search() on this object would return nothing.
+    stopRequested.store(false);
     {
         std::lock_guard<std::mutex> lock(error_mutex);
         firstError = nullptr;
@@ -820,15 +845,6 @@ void FileSearcher::search() {
             match_meta_.resize(options.max_results);
         }
     } else {
-        // Directories already in flight when the limit hit may have pushed a
-        // few matches past it; keep the first limit matches and drop the rest.
-        // In content mode the lines of those extra files are left in place, so
-        // a file's lines are never split in half.
-        if (options.max_results > 0 && options.content.empty() &&
-            matches.size() > options.max_results) {
-            matches.resize(options.max_results);
-        }
-
         // Worker threads finish in an unpredictable order, so the raw result
         // order changes from run to run. Sort once here; no task is running
         // any more.
@@ -838,6 +854,26 @@ void FileSearcher::search() {
                       if (a.path != b.path) return a.path < b.path;
                       return a.line < b.line;
                   });
+
+        // Directories and files already in flight when the limit hit may have
+        // pushed a few matches past it. Keep the first `limit` in path order -
+        // after the sort, so the survivors do not depend on which worker
+        // happened to finish first. In content mode the limit counts files:
+        // the lines of a dropped file go with it, and a kept file keeps all
+        // of its lines, so no file is ever split in half.
+        if (options.max_results > 0 && matches.size() > options.max_results) {
+            matches.resize(options.max_results);
+            match_meta_.clear();
+            if (!options.content.empty()) {
+                const std::string& last_kept = matches.back();
+                content_matches_.erase(std::find_if(content_matches_.begin(),
+                                                    content_matches_.end(),
+                                                    [&last_kept](const ContentMatch& m) {
+                                                        return m.path > last_kept;
+                                                    }),
+                                       content_matches_.end());
+            }
+        }
     }
 
     elapsedSeconds.store(

@@ -40,6 +40,14 @@ struct ContentMatch {
     std::string text;
 };
 
+#if defined(_WIN32)
+// True when a Windows reparse tag marks a link - a symbolic link, a junction
+// or a WSL link, which point at another entry - rather than a reparse point
+// that is the file itself (an app execution alias, a dedup or cloud
+// placeholder, a WOF-compressed file). Only the former are treated as links.
+bool isLinkReparseTag(std::uint32_t tag) noexcept;
+#endif
+
 // Scans a directory tree and collects the paths that match.
 //
 // The class never writes to a stream. Everything it produces is returned
