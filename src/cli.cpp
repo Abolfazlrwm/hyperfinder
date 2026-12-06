@@ -214,9 +214,62 @@ std::string parseNewerThan(const std::string& text, bool& enabled, std::chrono::
 }  // namespace
 
 ParseResult parseArguments(const std::vector<std::string>& args) {
+    // CLI11 wants argv-style input with the program name at index 0, which is
+    // also what keeps the usage line and error messages correct.
+    std::vector<std::string> owned = args;
+    if (owned.empty()) owned.emplace_back("hyperfinder");
+
+    // Everything after --exec or --exec-batch is the command, verbatim. CLI11
+    // cannot express that: its greedy vector option stops at the first token
+    // that looks like an option, so "--exec ls -la" and "--exec-batch git
+    // --no-pager log" used to fail with "-la was not expected". The command is
+    // therefore cut off before CLI11 sees the line. A "--" ends the option
+    // section, so "-- --exec" still searches for a file named "--exec".
+    std::vector<std::string> exec_command;
+    std::vector<std::string> exec_batch_command;
+    const char* runner_flag = nullptr;
+    for (std::size_t i = 1; i < owned.size(); ++i) {
+        const std::string& token = owned[i];
+        if (token == "--") break;
+        const bool is_exec = token == "--exec" || token.rfind("--exec=", 0) == 0;
+        const bool is_batch = token == "--exec-batch" || token.rfind("--exec-batch=", 0) == 0;
+        if (!is_exec && !is_batch) continue;
+
+        std::vector<std::string>& command = is_batch ? exec_batch_command : exec_command;
+        runner_flag = is_batch ? "--exec-batch" : "--exec";
+        const std::size_t equals = token.find('=');
+        if (equals != std::string::npos) command.push_back(token.substr(equals + 1));
+        command.insert(command.end(), owned.begin() + static_cast<std::ptrdiff_t>(i) + 1,
+                       owned.end());
+        owned.resize(i);
+        break;
+    }
+    if (runner_flag != nullptr) {
+        const std::vector<std::string>& command =
+            exec_command.empty() ? exec_batch_command : exec_command;
+        if (command.empty() || command.front().empty()) {
+            return usageError(std::string(runner_flag) +
+                              " needs a command to run, e.g. --exec wc -l {}");
+        }
+        // The two runners in one invocation can only be a mistake: each has
+        // its own semantics for a failing command, so a script could not
+        // tell them apart.
+        for (const std::string& token : command) {
+            if (token == "--exec" || token == "--exec-batch") {
+                return usageError(
+                    "--exec and --exec-batch are two different runners; use one per invocation");
+            }
+        }
+    }
+
     CLI::App app{kDescription, "hyperfinder"};
     app.footer(kFooter);
     app.set_version_flag("--version", std::string("hyperfinder ") + HYPERFINDER_VERSION);
+    // CLI11 accepts /option as an alias for --option on Windows by default.
+    // hyperfinder never documented that, and it made every argument starting
+    // with a slash unusable there: a root such as /data, or the /c that
+    // "--exec cmd /c ..." passes to cmd.exe.
+    app.allow_windows_style_options(false);
 
     std::string query;
     std::string root = ".";
@@ -356,16 +409,14 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
                    "ties fall back to path order")
         ->check(CLI::IsMember(std::vector<std::string>{"size", "mtime"}));
 
-    // --exec is deliberately greedy: everything after it belongs to the
-    // command, which is why every other option and the query have to come
-    // first (the same contract fd has). The greedy vector is exactly the
-    // behaviour a command template needs.
+    // --exec and --exec-batch are registered for --help only: the tokens
+    // after them were cut off above and never reach CLI11. Everything after
+    // the flag belongs to the command, which is why every other option and
+    // the query have to come first (the same contract fd has).
     app.add_option("--exec", exec_template,
                    "Run this command for every match; {} becomes the path (appended when "
                    "absent); put it last - everything after it is the command");
 
-    // The batch twin: one command, every path on its command line. Same
-    // greedy contract and the same "put it last" rule as --exec.
     app.add_option("--exec-batch", exec_batch_template,
                    "Run this command once with every match; a token that is just {} becomes one "
                    "argument per path (appended when absent); put it last");
@@ -377,10 +428,6 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
             ->capture_default_str();
     no_color_option->excludes(color_option);
 
-    // CLI11 wants argv-style input with the program name at index 0, which is
-    // also what keeps the usage line and error messages correct.
-    std::vector<std::string> owned = args;
-    if (owned.empty()) owned.emplace_back("hyperfinder");
     std::vector<const char*> argv;
     argv.reserve(owned.size());
     for (const std::string& arg : owned)
@@ -403,6 +450,8 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     } catch (const CLI::ParseError& error) {
         return usageError(error.what());
     }
+    exec_template = std::move(exec_command);
+    exec_batch_template = std::move(exec_batch_command);
 
     // Resolve positionals: at most two, [NAME-QUERY] [PATH].
     if (positional.size() > 2) {

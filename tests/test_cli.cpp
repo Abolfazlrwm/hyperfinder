@@ -111,18 +111,18 @@ TEST_CASE("--quiet is wired, exclusive with output options, and stops early") {
 
 TEST_CASE("--exec collects the template after it and refuses output modes") {
     // The query and the path come first: everything after --exec belongs to
-    // the command, which is the documented contract. The target directory is
-    // relative on purpose: CLI11 treats a token starting with "/" as
-    // option-like on Windows, where /opt and -opt mean the same thing.
-    const auto exec = parse({"needle", "--exec", "cp", "{}", "keep/"});
+    // the command, which is the documented contract. An absolute Unix path
+    // works on every platform now that Windows-style /options are disabled.
+    const auto exec = parse({"needle", "--exec", "cp", "{}", "/tmp/keep/"});
     REQUIRE(exec.should_run);
     CHECK(exec.options.query == "needle");
     REQUIRE(exec.options.exec.size() == 3);
     CHECK(exec.options.exec[0] == "cp");
     CHECK(exec.options.exec[1] == "{}");
-    CHECK(exec.options.exec[2] == "keep/");
+    CHECK(exec.options.exec[2] == "/tmp/keep/");
 
-    const auto clash = parse({"needle", "--exec", "true", "--count"});
+    // An output option given before --exec is hyperfinder's, and clashes.
+    const auto clash = parse({"needle", "--count", "--exec", "true"});
     CHECK_FALSE(clash.should_run);
     CHECK(clash.exit_code == 2);
     CHECK(clash.stderr_text.find("--exec") != std::string::npos);
@@ -141,6 +141,51 @@ TEST_CASE("--exec-batch collects its template and refuses overlaps") {
     CHECK_FALSE(paired.should_run);
     CHECK(paired.exit_code == 2);
     CHECK(paired.stderr_text.find("--exec-batch") != std::string::npos);
+}
+
+TEST_CASE("--exec passes option-like tokens to the command verbatim") {
+    // Regression: CLI11's greedy option stopped at the first dash token, so
+    // "--exec ls -la" failed with "-la was not expected".
+    const auto dashes = parse({"needle", ".", "--exec", "grep", "-n", "--count", "TODO", "{}"});
+    REQUIRE(dashes.should_run);
+    CHECK_FALSE(dashes.options.count_only);
+    CHECK(dashes.options.exec == std::vector<std::string>{"grep", "-n", "--count", "TODO", "{}"});
+
+    const auto batch = parse({"needle", "--exec-batch", "git", "--no-pager", "log", "-1", "--"});
+    REQUIRE(batch.should_run);
+    CHECK(batch.options.exec_batch ==
+          std::vector<std::string>{"git", "--no-pager", "log", "-1", "--"});
+
+    // Windows-style /options are off, so cmd.exe's /c reaches the command.
+    const auto slash = parse({"needle", "--exec", "cmd", "/c", "type", "{}"});
+    REQUIRE(slash.should_run);
+    CHECK(slash.options.exec == std::vector<std::string>{"cmd", "/c", "type", "{}"});
+
+    // The --exec=PROGRAM spelling starts the command with the inline value.
+    const auto inline_value = parse({"needle", "--exec=wc", "-l"});
+    REQUIRE(inline_value.should_run);
+    CHECK(inline_value.options.exec == std::vector<std::string>{"wc", "-l"});
+
+    // After "--" a token is positional, even one spelled like the flag.
+    const auto literal = parse({"--", "--exec"});
+    REQUIRE(literal.should_run);
+    CHECK(literal.options.query == "--exec");
+    CHECK(literal.options.exec.empty());
+}
+
+TEST_CASE("--exec without a command is a usage error") {
+    for (const auto& result : {parse({"needle", "--exec"}), parse({"needle", "--exec-batch"}),
+                               parse({"needle", "--exec="})}) {
+        CHECK_FALSE(result.should_run);
+        CHECK(result.exit_code == 2);
+        CHECK(result.stderr_text.find("needs a command") != std::string::npos);
+    }
+}
+
+TEST_CASE("a root starting with a slash is a path, not an option") {
+    const auto result = parse({"needle", "/data/projects"});
+    REQUIRE(result.should_run);
+    CHECK(result.options.root == "/data/projects");
 }
 
 TEST_CASE("--sort validates its key and refuses content mode") {
