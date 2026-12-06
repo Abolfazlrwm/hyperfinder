@@ -25,10 +25,12 @@ add_executable(hyperfinder_tests
     test_thread_pool.cpp
     test_file_searcher.cpp
     test_exec_runner.cpp
+    test_ignore.cpp
     test_filters.cpp
     test_cli.cpp
     test_json.cpp
     test_stress.cpp
+    test_terminal_text.cpp
 )
 target_link_libraries(hyperfinder_tests PRIVATE hyperfinder::core hyperfinder_runtime doctest::doctest)
 hyperfinder_set_warnings(hyperfinder_tests)
@@ -232,9 +234,16 @@ if(NOT WIN32)
         CODE 2 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec|false
         STDERR "exited with status")
 
+    # Output options belong before --exec: everything after it is the command.
     hyperfinder_cli_test(cli_exec_refuses_count
-        CODE 2 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec|true|--count
+        CODE 2 ARGS --count|txt|${HYPERFINDER_CLI_FIXTURE}|--exec|true
         STDERR "exec")
+
+    # Dash-prefixed tokens after --exec-batch reach the command untouched:
+    # ls -d prints the seven paths, and --count is ls's problem, not ours.
+    hyperfinder_cli_test(cli_exec_batch_passes_dash_arguments
+        CODE 0 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec-batch|ls|-d|--|{}
+        STDOUT "cli_fixture.*a\\.txt" STDERR "7 matches")
 
     # --exec-batch runs ONE command with every path: echo prints all seven
     # matches on a single line, which also proves the match list stayed off
@@ -280,6 +289,34 @@ if(NOT WIN32)
         CODE 2 ARGS --sort|size|txt|${HYPERFINDER_SORT_FIXTURE}|--content|0
         STDERR "content")
 endif()
+
+# Windows: the /c that cmd.exe needs must reach it (CLI11 used to read it as a
+# Windows-style option and reject the whole line).
+if(WIN32)
+    hyperfinder_cli_test(cli_exec_windows_slash_argument
+        CODE 0 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec|cmd|/c|exit|0
+        EMPTY_STDOUT STDERR "7 matches")
+
+    hyperfinder_cli_test(cli_exec_windows_failure_is_exit_2
+        CODE 2 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec|cmd|/c|exit|3
+        STDERR "exited with status 3")
+endif()
+
+# --gitignore end to end: a two-file fixture where .gitignore hides one.
+set(HYPERFINDER_GITIGNORE_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/gitignore_fixture")
+file(REMOVE_RECURSE "${HYPERFINDER_GITIGNORE_FIXTURE}")
+file(MAKE_DIRECTORY "${HYPERFINDER_GITIGNORE_FIXTURE}")
+file(WRITE "${HYPERFINDER_GITIGNORE_FIXTURE}/.gitignore" "*.log\n")
+file(WRITE "${HYPERFINDER_GITIGNORE_FIXTURE}/keep.txt" "x")
+file(WRITE "${HYPERFINDER_GITIGNORE_FIXTURE}/drop.log" "x")
+
+hyperfinder_cli_test(cli_gitignore_off_by_default
+    CODE 0 ARGS --count|.|${HYPERFINDER_GITIGNORE_FIXTURE}
+    STDOUT_EXACT 2)
+
+hyperfinder_cli_test(cli_gitignore_hides_ignored_files
+    CODE 0 ARGS --gitignore|.|${HYPERFINDER_GITIGNORE_FIXTURE}
+    STDOUT "keep\\.txt" UNEXPECT_STDOUT "drop\\.log" STDERR "1 match")
 
 # UTF-8 round trip: Persian, accented and emoji names. The literals live in the
 # script because a non-ASCII argument does not survive CTest's command line on
@@ -374,6 +411,18 @@ hyperfinder_cli_test(cli_newer_than_past_date
 hyperfinder_cli_test(cli_newer_than_future_date
     CODE 1 ARGS --count|--newer-than|2999-01-01|.|${HYPERFINDER_CLI_FIXTURE}
     STDOUT_EXACT 0)
+
+hyperfinder_cli_test(cli_older_than_past_date
+    CODE 1 ARGS --count|--older-than|2000-01-01|.|${HYPERFINDER_CLI_FIXTURE}
+    STDOUT_EXACT 0)
+
+hyperfinder_cli_test(cli_older_than_future_date
+    CODE 0 ARGS --count|--older-than|2999-01-01|.|${HYPERFINDER_CLI_FIXTURE}
+    STDOUT_EXACT 10)
+
+hyperfinder_cli_test(cli_time_window_must_not_be_empty
+    CODE 2 ARGS --newer-than|1d|--older-than|1w|.|${HYPERFINDER_CLI_FIXTURE}
+    EMPTY_STDOUT STDERR "no time window")
 
 hyperfinder_cli_test(cli_invalid_size
     CODE 2 ARGS --min-size|abc|needle|${HYPERFINDER_CLI_FIXTURE}

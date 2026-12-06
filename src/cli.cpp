@@ -138,11 +138,12 @@ std::string parseSize(const std::string& text, std::uintmax_t& out) {
     return {};
 }
 
-// Parses --newer-than. Accepts a duration (digits plus one of s, m, h, d, w) or
-// an ISO date (YYYY-MM-DD). The date is only range-checked here; the searcher
-// does the exact calendar validation when it resolves the cutoff.
-std::string parseNewerThan(const std::string& text, bool& enabled, std::chrono::seconds& window,
-                           std::string& date) {
+// Parses --newer-than and --older-than (`flag` names the option in the
+// messages). Accepts a duration (digits plus one of s, m, h, d, w) or an ISO
+// date (YYYY-MM-DD). The date is only range-checked here; the searcher does the
+// exact calendar validation when it resolves the cutoff.
+std::string parseTimeBound(const std::string& flag, const std::string& text, bool& enabled,
+                           std::chrono::seconds& window, std::string& date) {
     if (text.size() == 10 && text[4] == '-' && text[7] == '-') {
         int year = 0;
         int month = 0;
@@ -163,7 +164,7 @@ std::string parseNewerThan(const std::string& text, bool& enabled, std::chrono::
             date = text;
             return {};
         }
-        return "--newer-than '" + text + "' is not a valid date (expected YYYY-MM-DD)";
+        return flag + " '" + text + "' is not a valid date (expected YYYY-MM-DD)";
     }
 
     std::uintmax_t value = 0;
@@ -173,12 +174,12 @@ std::string parseNewerThan(const std::string& text, bool& enabled, std::chrono::
         any_digit = true;
         const std::uintmax_t digit = static_cast<std::uintmax_t>(text[i] - '0');
         if (value > (std::numeric_limits<std::uintmax_t>::max() - digit) / 10) {
-            return "--newer-than '" + text + "' is too large";
+            return flag + " '" + text + "' is too large";
         }
         value = value * 10 + digit;
     }
     if (!any_digit || i + 1 != text.size()) {
-        return "--newer-than must be a duration (7d, 12h, 30m) or a date (YYYY-MM-DD)";
+        return flag + " must be a duration (7d, 12h, 30m) or a date (YYYY-MM-DD)";
     }
 
     std::uintmax_t seconds_per_unit = 0;
@@ -199,12 +200,12 @@ std::string parseNewerThan(const std::string& text, bool& enabled, std::chrono::
             seconds_per_unit = 7 * 24 * 60 * 60;
             break;
         default:
-            return "--newer-than unit must be one of s, m, h, d, w (got '" +
-                   std::string(1, text[i]) + "')";
+            return flag + " unit must be one of s, m, h, d, w (got '" + std::string(1, text[i]) +
+                   "')";
     }
     if (value >
         static_cast<std::uintmax_t>(std::numeric_limits<std::int64_t>::max()) / seconds_per_unit) {
-        return "--newer-than '" + text + "' is too large";
+        return flag + " '" + text + "' is too large";
     }
     enabled = true;
     window = std::chrono::seconds(static_cast<std::int64_t>(value * seconds_per_unit));
@@ -214,9 +215,62 @@ std::string parseNewerThan(const std::string& text, bool& enabled, std::chrono::
 }  // namespace
 
 ParseResult parseArguments(const std::vector<std::string>& args) {
+    // CLI11 wants argv-style input with the program name at index 0, which is
+    // also what keeps the usage line and error messages correct.
+    std::vector<std::string> owned = args;
+    if (owned.empty()) owned.emplace_back("hyperfinder");
+
+    // Everything after --exec or --exec-batch is the command, verbatim. CLI11
+    // cannot express that: its greedy vector option stops at the first token
+    // that looks like an option, so "--exec ls -la" and "--exec-batch git
+    // --no-pager log" used to fail with "-la was not expected". The command is
+    // therefore cut off before CLI11 sees the line. A "--" ends the option
+    // section, so "-- --exec" still searches for a file named "--exec".
+    std::vector<std::string> exec_command;
+    std::vector<std::string> exec_batch_command;
+    const char* runner_flag = nullptr;
+    for (std::size_t i = 1; i < owned.size(); ++i) {
+        const std::string& token = owned[i];
+        if (token == "--") break;
+        const bool is_exec = token == "--exec" || token.rfind("--exec=", 0) == 0;
+        const bool is_batch = token == "--exec-batch" || token.rfind("--exec-batch=", 0) == 0;
+        if (!is_exec && !is_batch) continue;
+
+        std::vector<std::string>& command = is_batch ? exec_batch_command : exec_command;
+        runner_flag = is_batch ? "--exec-batch" : "--exec";
+        const std::size_t equals = token.find('=');
+        if (equals != std::string::npos) command.push_back(token.substr(equals + 1));
+        command.insert(command.end(), owned.begin() + static_cast<std::ptrdiff_t>(i) + 1,
+                       owned.end());
+        owned.resize(i);
+        break;
+    }
+    if (runner_flag != nullptr) {
+        const std::vector<std::string>& command =
+            exec_command.empty() ? exec_batch_command : exec_command;
+        if (command.empty() || command.front().empty()) {
+            return usageError(std::string(runner_flag) +
+                              " needs a command to run, e.g. --exec wc -l {}");
+        }
+        // The two runners in one invocation can only be a mistake: each has
+        // its own semantics for a failing command, so a script could not
+        // tell them apart.
+        for (const std::string& token : command) {
+            if (token == "--exec" || token == "--exec-batch") {
+                return usageError(
+                    "--exec and --exec-batch are two different runners; use one per invocation");
+            }
+        }
+    }
+
     CLI::App app{kDescription, "hyperfinder"};
     app.footer(kFooter);
     app.set_version_flag("--version", std::string("hyperfinder ") + HYPERFINDER_VERSION);
+    // CLI11 accepts /option as an alias for --option on Windows by default.
+    // hyperfinder never documented that, and it made every argument starting
+    // with a slash unusable there: a root such as /data, or the /c that
+    // "--exec cmd /c ..." passes to cmd.exe.
+    app.allow_windows_style_options(false);
 
     std::string query;
     std::string root = ".";
@@ -239,6 +293,7 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     std::vector<std::string> exclude;
     std::vector<std::string> extensions;
     bool include_hidden = false;
+    bool respect_gitignore = false;
     bool follow_symlinks = false;
     bool count_only = false;
     bool no_color = false;
@@ -248,6 +303,7 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     std::string min_size_str;
     std::string max_size_str;
     std::string newer_than_str;
+    std::string older_than_str;
     std::string content;
     std::string content_max_size_str;
 
@@ -309,6 +365,10 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     app.add_flag("--hidden", include_hidden,
                  "Descend into hidden directories and report hidden files");
 
+    app.add_flag("--gitignore", respect_gitignore,
+                 "Skip what .gitignore files, .git/info/exclude and the repository's .git hide, "
+                 "the way git does");
+
     app.add_option("--min-size", min_size_str,
                    "Minimum file size in bytes; accepts a k, M or G suffix (e.g. 10k, 5M)");
     app.add_option("--max-size", max_size_str,
@@ -316,6 +376,9 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     app.add_option("--newer-than", newer_than_str,
                    "Only files modified within a window (7d, 12h, 30m) or on/after a date "
                    "(YYYY-MM-DD)");
+    app.add_option("--older-than", older_than_str,
+                   "Only files last modified longer ago than a window (30d, 12h) or before a "
+                   "date (YYYY-MM-DD)");
 
     app.add_option("--content", content,
                    "Only report files whose contents contain this literal text");
@@ -356,16 +419,14 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
                    "ties fall back to path order")
         ->check(CLI::IsMember(std::vector<std::string>{"size", "mtime"}));
 
-    // --exec is deliberately greedy: everything after it belongs to the
-    // command, which is why every other option and the query have to come
-    // first (the same contract fd has). The greedy vector is exactly the
-    // behaviour a command template needs.
+    // --exec and --exec-batch are registered for --help only: the tokens
+    // after them were cut off above and never reach CLI11. Everything after
+    // the flag belongs to the command, which is why every other option and
+    // the query have to come first (the same contract fd has).
     app.add_option("--exec", exec_template,
                    "Run this command for every match; {} becomes the path (appended when "
                    "absent); put it last - everything after it is the command");
 
-    // The batch twin: one command, every path on its command line. Same
-    // greedy contract and the same "put it last" rule as --exec.
     app.add_option("--exec-batch", exec_batch_template,
                    "Run this command once with every match; a token that is just {} becomes one "
                    "argument per path (appended when absent); put it last");
@@ -377,10 +438,6 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
             ->capture_default_str();
     no_color_option->excludes(color_option);
 
-    // CLI11 wants argv-style input with the program name at index 0, which is
-    // also what keeps the usage line and error messages correct.
-    std::vector<std::string> owned = args;
-    if (owned.empty()) owned.emplace_back("hyperfinder");
     std::vector<const char*> argv;
     argv.reserve(owned.size());
     for (const std::string& arg : owned)
@@ -403,6 +460,8 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     } catch (const CLI::ParseError& error) {
         return usageError(error.what());
     }
+    exec_template = std::move(exec_command);
+    exec_batch_template = std::move(exec_batch_command);
 
     // Resolve positionals: at most two, [NAME-QUERY] [PATH].
     if (positional.size() > 2) {
@@ -468,9 +527,28 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     std::chrono::seconds newer_than{0};
     std::string newer_than_date;
     if (!newer_than_str.empty()) {
-        const std::string error =
-            parseNewerThan(newer_than_str, newer_than_enabled, newer_than, newer_than_date);
+        const std::string error = parseTimeBound("--newer-than", newer_than_str, newer_than_enabled,
+                                                 newer_than, newer_than_date);
         if (!error.empty()) return usageError(error);
+    }
+
+    // --older-than: the same two spellings, bounding the other side.
+    bool older_than_enabled = false;
+    std::chrono::seconds older_than{0};
+    std::string older_than_date;
+    if (!older_than_str.empty()) {
+        const std::string error = parseTimeBound("--older-than", older_than_str, older_than_enabled,
+                                                 older_than, older_than_date);
+        if (!error.empty()) return usageError(error);
+    }
+    // Two relative windows can be compared right here: --newer-than 7d with
+    // --older-than 30d asks for files both younger than a week and older
+    // than a month. Windows mixed with dates are checked by the searcher,
+    // once both cutoffs are resolved to the same clock.
+    if (newer_than_enabled && older_than_enabled && newer_than_date.empty() &&
+        older_than_date.empty() && older_than >= newer_than) {
+        return usageError("--older-than " + older_than_str + " and --newer-than " + newer_than_str +
+                          " leave no time window between them");
     }
 
     // Content-search size cap. 16 MiB unless overridden.
@@ -544,6 +622,7 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     }
 
     result.options.include_hidden = include_hidden;
+    result.options.respect_gitignore = respect_gitignore;
     result.options.follow_symlinks = follow_symlinks;
     result.options.count_only = count_only;
     result.options.max_results = max_results;
@@ -571,6 +650,9 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     result.options.newer_than_enabled = newer_than_enabled;
     result.options.newer_than = newer_than;
     result.options.newer_than_date = std::move(newer_than_date);
+    result.options.older_than_enabled = older_than_enabled;
+    result.options.older_than = older_than;
+    result.options.older_than_date = std::move(older_than_date);
     result.options.content = std::move(content);
     result.options.content_max_size = content_max_size;
     result.options.color = color_mode;

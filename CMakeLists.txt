@@ -124,8 +124,10 @@ add_library(hyperfinder_core STATIC
     src/cli.cpp
     src/exec_runner.cpp
     src/file_searcher.cpp
+    src/ignore.cpp
     src/json.cpp
     src/match.cpp
+    src/terminal_text.cpp
     src/thread_pool.cpp
 )
 add_library(hyperfinder::core ALIAS hyperfinder_core)

@@ -34,6 +34,8 @@ the split is what keeps the search testable without capturing stdout.
 | CLI parsing | `src/cli.cpp` | CLI11 definition, positional resolution, size/date parsing, usage errors |
 | Search core | `src/file_searcher.cpp` | the whole walk: enumerating, filtering, collecting, content scanning |
 | Matchers | `src/match.cpp` | substring, glob, regex on names; extension rules; ASCII case folding |
+| Ignore rules | `src/ignore.cpp` | git's wildmatch, gitignore parsing, precedence across nested files |
+| Terminal text | `src/terminal_text.cpp` | neutralises control characters before names and lines reach a TTY |
 | Output | `src/output.cpp`, `src/json.cpp` | lines / NDJSON / print0, colour decisions, summary |
 | Worker pool | `src/thread_pool.cpp` | fixed-size pool; `waitIdle()` returns when no task is queued or running |
 | Options type | `include/hyperfinder/options.h` | the only contract between CLI and core: a plain aggregate |
@@ -58,8 +60,9 @@ Two consequences worth knowing before changing things:
 - `--max-results` is cooperative: workers check `stopRequested` between
   entries, the merge raises the flag once enough matches are recorded, and
   directories already in flight finish but stop spawning work. The merge
-  truncates name-mode results to exactly the limit; content-mode results are
-  not split mid-file, so a file's lines always arrive together. With
+  sorts and then truncates to exactly the limit in both modes; in content
+  mode the unit is a file, so a file's lines always arrive together or not at
+  all. With
   `--sort size` or `--sort mtime` the cooperative stop never fires, because a
   global order needs every match; the limit then truncates after the sort and
   means top-N.
@@ -87,11 +90,20 @@ survives every platform the tests cover.
 
 ## Filters and their cost
 
+`--gitignore` rides on the task, not on shared state: every directory task
+carries an immutable `IgnoreChain` (a `shared_ptr` linked list of parsed
+ignore files). A task that finds a `.gitignore` pushes one level on top and
+hands the longer chain to its subdirectories; siblings share the rest. No
+lock is taken and nothing is re-parsed. The levels above the search root are
+built once in `search()` from the repository root down, each with a
+`virtual_prefix` so its anchored patterns still see repository-relative
+paths although entries are spelled relative to the search root.
+
 `--ext`, `--exclude`, `--type` and the matchers work on names only. `--type`
 changes which kinds are reported - a matching directory is still descended
 into, and a link is reported under its own name without being looked through -
 while size, time and content filters stay file-only. `--min-size`,
-`--max-size` and `--newer-than` need metadata; they take a stat call only when
+`--max-size`, `--newer-than` and `--older-than` need metadata; they take a stat call only when
 active and only when the enumerator did not already supply the value, so an
 unfiltered scan pays nothing for them. `--content` reads regular files in
 64 KiB chunks, probes the first 8 KiB for a NUL (binary files are skipped

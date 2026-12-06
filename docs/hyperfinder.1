@@ -124,6 +124,18 @@ link is reported under its own name and is never looked through without
 .TP
 .B \-\-hidden
 Also descend into hidden directories and report hidden files.
+.TP
+.B \-\-gitignore
+Skip what git ignores: every
+.I .gitignore
+in the tree, the ones between the repository root and the search root, and
+.IR .git/info/exclude ,
+with git's precedence (the deepest file decides, the last matching line wins,
+.B !
+re-includes). Ignored directories are not descended into, and the
+.I .git
+directory is never entered, even with
+.BR \-\-hidden .
 Without it, entries whose name starts with a dot are skipped.
 .TP
 .B \-\-min\-size " " \fISIZE\fR
@@ -153,6 +165,15 @@ or
 or an ISO date
 .B YYYY-MM-DD
 (measured from local midnight of that day).
+.TP
+.B \-\-older\-than " " \fIWHEN\fR
+Only report files last modified strictly before the cutoff, with the same
+two spellings as
+.BR \-\-newer\-than .
+The two options given the same
+.I WHEN
+split the files without overlap; together they select a window, and a window
+that is empty by construction is a usage error.
 .TP
 .B \-\-content " " \fITEXT\fR
 Search file contents for the literal text
@@ -228,7 +249,8 @@ Run
 once per match instead of printing the match list.
 Everything after
 .B \-\-exec
-belongs to the command, so put it last.
+belongs to the command verbatim, dash\-prefixed tokens included, so put it
+last.
 A
 .B {}
 in any argument becomes the path, and a command without one gets the path
@@ -238,6 +260,13 @@ The program is spawned directly, never through a shell, so a path such as
 stays one argument, and the program name is looked up on
 .B PATH
 the way a shell would.
+On Windows the current directory is never searched for a bare program name,
+and a
+.I .bat
+or
+.I .cmd
+target runs through cmd.exe with every argument quoted; an argument containing
+%, a quote or a line break makes that run fail rather than reach cmd.exe.
 Runs are sequential and in order; a command that exits non\-zero is reported
 on stderr, does not stop the remaining runs, and turns the exit status into 2.
 With

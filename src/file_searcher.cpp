@@ -8,6 +8,7 @@
 #include <ctime>
 #include <cwchar>
 #include <fstream>
+#include <memory>
 #include <numeric>
 #include <stdexcept>
 #include <string>
@@ -238,9 +239,59 @@ std::string truncateLine(std::string_view line, std::size_t max) {
     return out;
 }
 
+// --- .gitignore helpers -------------------------------------------------------
+
+// Git folds case in ignore rules where the file system does (core.ignorecase
+// defaults to true on Windows and on macOS's case-insensitive volumes).
+#if defined(_WIN32) || defined(__APPLE__)
+constexpr bool kIgnoreCaseInsensitive = true;
+#else
+constexpr bool kIgnoreCaseInsensitive = false;
+#endif
+
+// An ignore file is a few hundred bytes; a multi-megabyte one is not a real
+// .gitignore and is not worth reading on every directory that has it.
+constexpr std::uintmax_t kMaxIgnoreFileSize = 1024 * 1024;
+
+// Reads an ignore file into `out`. Missing, unreadable or oversized files are
+// simply not rule sources, exactly as git skips an unreadable .gitignore.
+bool readIgnoreFile(const fs::path& file, std::string& out) {
+    std::error_code ec;
+    if (!fs::is_regular_file(file, ec) || ec) return false;
+    const std::uintmax_t size = fs::file_size(file, ec);
+    if (ec || size > kMaxIgnoreFileSize) return false;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return false;
+    out.assign(static_cast<std::size_t>(size), '\0');
+    in.read(out.data(), static_cast<std::streamsize>(size));
+    out.resize(static_cast<std::size_t>(in.gcount()));
+    return true;
+}
+
+// `directory` spelled as the prefix of its entries' paths: the enumerators
+// build a child as directory + separator + name, unless the directory already
+// ends in a separator (a drive root, "/").
+std::string entryPrefix(const fs::path& directory) {
+    std::string prefix = directory.u8string();
+    const bool ends_in_separator =
+        !prefix.empty() &&
+        (prefix.back() == '/' || (fs::path::preferred_separator == '\\' && prefix.back() == '\\'));
+    if (!ends_in_separator) prefix.push_back(static_cast<char>(fs::path::preferred_separator));
+    return prefix;
+}
+
 }  // namespace
 
 namespace hyperfinder {
+
+#if defined(_WIN32)
+bool isLinkReparseTag(std::uint32_t tag) noexcept {
+    // Bit 29 of a reparse tag is Microsoft's "name surrogate" flag: the entry
+    // stands in for another named entity. IsReparseTagNameSurrogate tests the
+    // same bit; spelled out so the rule is visible where it is applied.
+    return (tag & 0x20000000u) != 0;
+}
+#endif
 
 FileSearcher::FileSearcher(Options opts)
     : options(std::move(opts)),
@@ -263,6 +314,9 @@ FileSearcher::FileSearcher(Options opts)
     // midnight of that day, converted from the system clock. The CLI validates
     // the date, so a bad value here means the two layers disagree; throw rather
     // than silently matching everything.
+    const std::int64_t now_seconds = std::chrono::duration_cast<std::chrono::seconds>(
+                                         fs::file_time_type::clock::now().time_since_epoch())
+                                         .count();
     if (options.newer_than_enabled) {
         if (!options.newer_than_date.empty()) {
             if (!parseIsoDate(options.newer_than_date, cutoff_seconds_)) {
@@ -270,12 +324,27 @@ FileSearcher::FileSearcher(Options opts)
                                             options.newer_than_date);
             }
         } else {
-            cutoff_seconds_ = std::chrono::duration_cast<std::chrono::seconds>(
-                                  fs::file_time_type::clock::now().time_since_epoch())
-                                  .count() -
-                              options.newer_than.count();
+            cutoff_seconds_ = now_seconds - options.newer_than.count();
         }
         has_cutoff_ = true;
+    }
+    // --older-than resolves the same way and bounds the other side.
+    if (options.older_than_enabled) {
+        if (!options.older_than_date.empty()) {
+            if (!parseIsoDate(options.older_than_date, upper_cutoff_seconds_)) {
+                throw std::invalid_argument("invalid --older-than date: " +
+                                            options.older_than_date);
+            }
+        } else {
+            upper_cutoff_seconds_ = now_seconds - options.older_than.count();
+        }
+        has_upper_cutoff_ = true;
+    }
+    // Both bounds resolved: a window that is empty by construction is a
+    // mistake in the invocation, not a search that happens to find nothing.
+    if (has_cutoff_ && has_upper_cutoff_ && upper_cutoff_seconds_ <= cutoff_seconds_) {
+        throw std::invalid_argument(
+            "--older-than and --newer-than leave no time window between them");
     }
 
     // --absolute: anchor the scan at the absolute form of the root once, so
@@ -357,7 +426,7 @@ bool FileSearcher::passesSizeAndTime(EntryRecord& entry) {
         if (size < options.min_size || size > options.max_size) return false;
     }
 
-    if (has_cutoff_) {
+    if (has_cutoff_ || has_upper_cutoff_) {
         std::int64_t mtime_seconds = entry.mtime_seconds;
         if (!entry.mtime_known) {
             std::error_code ec;
@@ -372,8 +441,10 @@ bool FileSearcher::passesSizeAndTime(EntryRecord& entry) {
             entry.mtime_known = true;
         }
         // "Newer than X" includes X itself, so a file touched exactly at the
-        // cutoff is reported.
-        if (mtime_seconds < cutoff_seconds_) return false;
+        // cutoff is reported; "older than X" excludes it, so the two flags
+        // given the same X split the files without overlap or gap.
+        if (has_cutoff_ && mtime_seconds < cutoff_seconds_) return false;
+        if (has_upper_cutoff_ && mtime_seconds >= upper_cutoff_seconds_) return false;
     }
 
     return true;
@@ -490,16 +561,21 @@ void FileSearcher::scanContent(const fs::path& path) {
     }
 }
 
-void FileSearcher::scanDirectory(const fs::path& path, std::size_t depth) {
+void FileSearcher::scanDirectory(const fs::path& path, std::size_t depth,
+                                 const IgnoreChain& inherited) {
     // A queued task that arrived after --max-results was satisfied has nothing
     // left to do.
     if (stopRequested.load(std::memory_order_relaxed)) return;
+
+    // The directory's own .gitignore governs its entries and everything below.
+    const IgnoreChain ignores =
+        options.respect_gitignore ? withIgnoreFile(path, inherited) : inherited;
 
     // Matches found by this task, merged under one lock when the directory is
     // finished, so a directory with many hits takes the results mutex once
     // instead of once per match.
     std::vector<std::pair<std::string, MatchMeta>> found;
-    enumerateInto(path, depth, found);
+    enumerateInto(path, depth, ignores, found);
 
     if (!found.empty()) {
         std::lock_guard<std::mutex> lock(results_mutex);
@@ -519,13 +595,21 @@ void FileSearcher::scanDirectory(const fs::path& path, std::size_t depth) {
 // Applies the search rules to one entry. Everything that decides whether an
 // entry is reported, descended into or ignored lives here, so the Windows and
 // the POSIX enumerator cannot drift apart.
-void FileSearcher::considerEntry(EntryRecord& entry, std::size_t depth,
+void FileSearcher::considerEntry(EntryRecord& entry, std::size_t depth, const IgnoreChain& ignores,
                                  std::vector<std::pair<std::string, MatchMeta>>& found) {
     // Hidden and excluded entries are pruned before anything else: not counted,
     // not reported, and a directory among them is never enqueued as a task.
     if ((!options.include_hidden && entry.hidden) || matchesAnyGlob(entry.name, options.exclude)) {
         return;
     }
+
+    // --gitignore prunes the same way. The repository's own .git (a directory,
+    // or a file in a worktree or submodule) is never part of the results, even
+    // with --hidden, which is what git itself does. A link is judged as a
+    // non-directory: git does not look through links either.
+    if (options.respect_gitignore &&
+        (entry.name == ".git" || isIgnored(ignores.get(), entry.full, entry.name, entry.directory)))
+        return;
 
     bool is_directory = entry.directory;
     bool is_regular = entry.regular_file;
@@ -567,7 +651,7 @@ void FileSearcher::considerEntry(EntryRecord& entry, std::size_t depth,
         // or junction pointing back at an ancestor is caught before it can be
         // scanned twice.
         if (options.follow_symlinks && markVisited(child)) return;
-        submit(child, depth + 1);
+        submit(child, depth + 1, ignores);
         return;
     }
 
@@ -619,6 +703,7 @@ void FileSearcher::considerEntry(EntryRecord& entry, std::size_t depth,
 
 #if defined(_WIN32)
 void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
+                                 const IgnoreChain& ignores,
                                  std::vector<std::pair<std::string, MatchMeta>>& found) {
     // FindFirstFileExW returns the attributes, the size and the timestamp
     // together with the name, so an entry costs one call into the kernel
@@ -656,6 +741,7 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
 
     std::string name;
     std::string full;
+    bool stopped_early = false;
     do {
         const wchar_t* wide_name = data.cFileName;
         // FindFirstFileExW lists "." and ".."; directory_iterator does not.
@@ -669,14 +755,23 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
         full += name;
 
         // Same between-entry check as the POSIX enumerator.
-        if (stopRequested.load(std::memory_order_relaxed)) break;
+        if (stopRequested.load(std::memory_order_relaxed)) {
+            stopped_early = true;
+            break;
+        }
 
         EntryRecord record;
         record.name = name;
         record.full = full;
         record.hidden =
             (data.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN) != 0 || isHiddenByName(name);
-        record.link = (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+        // Only name-surrogate reparse points (symbolic links, junctions, WSL
+        // links) redirect to another entry. App execution aliases, dedup and
+        // cloud placeholders and WOF-compressed files are reparse points too,
+        // but they ARE the file: classifying them as links hid every alias in
+        // WindowsApps (python.exe, winget.exe, ...) from a plain search.
+        record.link = (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+                      isLinkReparseTag(data.dwReserved0);
         record.directory = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
         record.regular_file = !record.directory && !record.link;
         record.size_known = true;
@@ -684,17 +779,21 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
         record.size = (static_cast<std::uintmax_t>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
         record.mtime_seconds = filetimeToFileSeconds(data.ftLastWriteTime);
 
-        considerEntry(record, depth, found);
+        considerEntry(record, depth, ignores, found);
     } while (::FindNextFileW(handle, &data));
 
     // A listing that stops early loses entries silently, so a real failure is
-    // counted rather than ignored.
-    if (::GetLastError() != ERROR_NO_MORE_FILES) skippedPaths.fetch_add(1);
+    // counted rather than ignored. GetLastError is only meaningful when
+    // FindNextFileW itself ended the loop: after a deliberate --max-results
+    // stop it holds whatever the last unrelated call left there, which used
+    // to surface as a bogus "could not be read" warning.
+    if (!stopped_early && ::GetLastError() != ERROR_NO_MORE_FILES) skippedPaths.fetch_add(1);
 
     ::FindClose(handle);
 }
 #else
 void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
+                                 const IgnoreChain& ignores,
                                  std::vector<std::pair<std::string, MatchMeta>>& found) {
     // skip_permission_denied asks the iterator to walk past entries it is not
     // allowed to read instead of throwing. All remaining filesystem calls use
@@ -734,7 +833,7 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
             record.directory = fs::is_directory(link_status);
             record.regular_file = fs::is_regular_file(link_status);
 
-            considerEntry(record, depth, found);
+            considerEntry(record, depth, ignores, found);
         }
 
         it.increment(ec);
@@ -746,12 +845,12 @@ void FileSearcher::enumerateInto(const fs::path& path, std::size_t depth,
 }
 #endif
 
-void FileSearcher::submit(const fs::path& path, std::size_t depth) {
+void FileSearcher::submit(const fs::path& path, std::size_t depth, IgnoreChain ignores) {
     // --max-results: once satisfied, no new directory work starts.
     if (stopRequested.load(std::memory_order_relaxed)) return;
-    pool.enqueue([this, path, depth] {
+    pool.enqueue([this, path, depth, ignores = std::move(ignores)] {
         try {
-            scanDirectory(path, depth);
+            scanDirectory(path, depth, ignores);
         } catch (...) {
             // Without this the exception would land in a future nobody reads
             // and the subtree would silently disappear. Store the first one and
@@ -764,6 +863,80 @@ void FileSearcher::submit(const fs::path& path, std::size_t depth) {
 void FileSearcher::recordError(std::exception_ptr error) {
     std::lock_guard<std::mutex> lock(error_mutex);
     if (!firstError) firstError = error;
+}
+
+IgnoreChain FileSearcher::withIgnoreFile(const fs::path& directory,
+                                         const IgnoreChain& inherited) const {
+    std::string text;
+    if (!readIgnoreFile(directory / ".gitignore", text)) return inherited;
+    IgnoreRules rules = IgnoreRules::parse(text, kIgnoreCaseInsensitive);
+    if (rules.empty()) return inherited;
+    auto level = std::make_shared<IgnoreLevel>();
+    level->base = entryPrefix(directory);
+    level->rules = std::move(rules);
+    level->parent = inherited;
+    return level;
+}
+
+IgnoreChain FileSearcher::ancestorIgnores() const {
+    // Find the repository: the nearest directory at or above the search root
+    // that holds a .git entry (a directory, or a file in a worktree).
+    std::error_code ec;
+    fs::path root_absolute = fs::absolute(rootPath, ec);
+    if (ec) return {};
+    root_absolute = root_absolute.lexically_normal();
+    // lexically_normal keeps a trailing separator as an empty last element;
+    // drop it so parent_path() walks upwards.
+    if (!root_absolute.has_filename() && root_absolute.has_relative_path())
+        root_absolute = root_absolute.parent_path();
+
+    fs::path repository;
+    for (fs::path probe = root_absolute;; probe = probe.parent_path()) {
+        if (fs::exists(probe / ".git", ec)) {
+            repository = probe;
+            break;
+        }
+        if (probe == probe.parent_path() || probe.empty()) return {};
+    }
+
+    // The directories from the repository root down to the search root's
+    // parent; the root's own .gitignore is read when the walk scans it.
+    std::vector<fs::path> chain;
+    for (fs::path step = root_absolute; step != repository; step = step.parent_path()) {
+        chain.push_back(step.parent_path());
+        if (step == step.parent_path()) return {};  // the root is not under the repository
+    }
+
+    // Entry paths are spelled relative to the search root as the user gave
+    // it, so every ancestor level strips the root's own prefix and prepends
+    // the path from the ancestor down to the root instead.
+    const std::string root_prefix = entryPrefix(rootPath);
+    const auto make_level = [&](const fs::path& directory, IgnoreRules rules,
+                                const IgnoreChain& parent) {
+        auto level = std::make_shared<IgnoreLevel>();
+        level->base = root_prefix;
+        const fs::path below = root_absolute.lexically_relative(directory);
+        if (!below.empty() && below != ".") level->virtual_prefix = below.generic_u8string() + "/";
+        level->rules = std::move(rules);
+        level->parent = parent;
+        return IgnoreChain(level);
+    };
+
+    IgnoreChain result;
+    std::string text;
+    // .git/info/exclude has the lowest precedence of all.
+    if (readIgnoreFile(repository / ".git" / "info" / "exclude", text)) {
+        IgnoreRules rules = IgnoreRules::parse(text, kIgnoreCaseInsensitive);
+        if (!rules.empty()) result = make_level(repository, std::move(rules), result);
+    }
+    // Shallowest first, so a deeper file ends up nearer the head of the chain
+    // and wins, as in git.
+    for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+        if (!readIgnoreFile(*it / ".gitignore", text)) continue;
+        IgnoreRules rules = IgnoreRules::parse(text, kIgnoreCaseInsensitive);
+        if (!rules.empty()) result = make_level(*it, std::move(rules), result);
+    }
+    return result;
 }
 
 bool FileSearcher::markVisited(const fs::path& directory) {
@@ -791,6 +964,9 @@ void FileSearcher::search() {
     filesScanned.store(0);
     directoriesScanned.store(0);
     skippedPaths.store(0);
+    // A previous search that hit --max-results left the flag up; without the
+    // reset every later search() on this object would return nothing.
+    stopRequested.store(false);
     {
         std::lock_guard<std::mutex> lock(error_mutex);
         firstError = nullptr;
@@ -802,7 +978,7 @@ void FileSearcher::search() {
     // second time.
     if (options.follow_symlinks) markVisited(rootPath);
 
-    submit(rootPath, 0);
+    submit(rootPath, 0, options.respect_gitignore ? ancestorIgnores() : IgnoreChain());
     // Every directory task spawns further tasks for its subdirectories, so the
     // pool is only idle once the whole tree has been visited.
     pool.waitIdle();
@@ -820,15 +996,6 @@ void FileSearcher::search() {
             match_meta_.resize(options.max_results);
         }
     } else {
-        // Directories already in flight when the limit hit may have pushed a
-        // few matches past it; keep the first limit matches and drop the rest.
-        // In content mode the lines of those extra files are left in place, so
-        // a file's lines are never split in half.
-        if (options.max_results > 0 && options.content.empty() &&
-            matches.size() > options.max_results) {
-            matches.resize(options.max_results);
-        }
-
         // Worker threads finish in an unpredictable order, so the raw result
         // order changes from run to run. Sort once here; no task is running
         // any more.
@@ -838,6 +1005,26 @@ void FileSearcher::search() {
                       if (a.path != b.path) return a.path < b.path;
                       return a.line < b.line;
                   });
+
+        // Directories and files already in flight when the limit hit may have
+        // pushed a few matches past it. Keep the first `limit` in path order -
+        // after the sort, so the survivors do not depend on which worker
+        // happened to finish first. In content mode the limit counts files:
+        // the lines of a dropped file go with it, and a kept file keeps all
+        // of its lines, so no file is ever split in half.
+        if (options.max_results > 0 && matches.size() > options.max_results) {
+            matches.resize(options.max_results);
+            match_meta_.clear();
+            if (!options.content.empty()) {
+                const std::string& last_kept = matches.back();
+                content_matches_.erase(std::find_if(content_matches_.begin(),
+                                                    content_matches_.end(),
+                                                    [&last_kept](const ContentMatch& m) {
+                                                        return m.path > last_kept;
+                                                    }),
+                                       content_matches_.end());
+            }
+        }
     }
 
     elapsedSeconds.store(
