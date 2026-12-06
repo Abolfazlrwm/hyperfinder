@@ -395,6 +395,18 @@ hyperfinder_cli_test(cli_newer_than_future_date
     CODE 1 ARGS --count|--newer-than|2999-01-01|.|${HYPERFINDER_CLI_FIXTURE}
     STDOUT_EXACT 0)
 
+hyperfinder_cli_test(cli_older_than_past_date
+    CODE 1 ARGS --count|--older-than|2000-01-01|.|${HYPERFINDER_CLI_FIXTURE}
+    STDOUT_EXACT 0)
+
+hyperfinder_cli_test(cli_older_than_future_date
+    CODE 0 ARGS --count|--older-than|2999-01-01|.|${HYPERFINDER_CLI_FIXTURE}
+    STDOUT_EXACT 10)
+
+hyperfinder_cli_test(cli_time_window_must_not_be_empty
+    CODE 2 ARGS --newer-than|1d|--older-than|1w|.|${HYPERFINDER_CLI_FIXTURE}
+    EMPTY_STDOUT STDERR "no time window")
+
 hyperfinder_cli_test(cli_invalid_size
     CODE 2 ARGS --min-size|abc|needle|${HYPERFINDER_CLI_FIXTURE}
     EMPTY_STDOUT STDERR "size")

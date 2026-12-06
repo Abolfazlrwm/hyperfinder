@@ -18,7 +18,7 @@ walking it sequentially.
 - Case-insensitive matching on file names, or `--case-sensitive`
 - Three matching modes: substring (default), `--glob`, and `--regex`
 - Filters: `--max-depth`, `--ext`, `--exclude`, `--hidden`, `--type f|d|l`
-- Size and age filters: `--min-size`, `--max-size`, `--newer-than`
+- Size and age filters: `--min-size`, `--max-size`, `--newer-than`, `--older-than`
 - `--max-results` stops the walk early once enough matches are found
 - `--content` searches inside files and reports `path:line:text`
 - `--absolute` for absolute output paths
@@ -190,6 +190,7 @@ Size and age narrow the candidate set before a file is even opened:
 
 ```console
 $ hyperfinder --min-size 10k --max-size 2M --newer-than 7d . .
+$ hyperfinder --older-than 30d --ext log /var/log
 ```
 
 ### Options
@@ -208,6 +209,7 @@ $ hyperfinder --min-size 10k --max-size 2M --newer-than 7d . .
 | `--min-size SIZE` | minimum size in bytes, with an optional `k`, `M` or `G` suffix (decimal) |
 | `--max-size SIZE` | maximum size in bytes, same suffixes |
 | `--newer-than WHEN` | modified within a window (`7d`, `12h`, `30m`, ... with `s`/`m`/`h`/`d`/`w`) or on/after a date (`YYYY-MM-DD`) |
+| `--older-than WHEN` | last modified longer ago than a window (`30d`, ...) or before a date (`YYYY-MM-DD`); combine with `--newer-than` for a window |
 | `--content TEXT` | only report files whose contents contain `TEXT`; prints `path:line:text` |
 | `--content-max-size SIZE` | skip content search in files larger than this (default `16M`) |
 | `--follow-symlinks` | follow directory links, with cycle detection |
@@ -287,6 +289,13 @@ are deliberately narrower than "Unicode support" would suggest.
   seven days"; `2026-01-31` means "modified on or after local midnight of that
   day". The day is checked against the real month length, so `2026-02-31` is
   rejected rather than rolled into March.
+- **`--older-than` is the exact complement.** It takes the same two spellings
+  and keeps files modified strictly *before* the cutoff, so `--newer-than X`
+  and `--older-than X` split a tree between them with no file in both and none
+  in neither. Together they select a window (`--newer-than 30d --older-than
+  7d`: last month, except the last week); a window that is empty by
+  construction is a usage error (exit 2) rather than a search that finds
+  nothing.
 - **Hidden** means a leading dot on POSIX. On Windows it means a leading dot or
   the `FILE_ATTRIBUTE_HIDDEN` attribute, which is what Explorer's "Hidden"
   checkbox sets.

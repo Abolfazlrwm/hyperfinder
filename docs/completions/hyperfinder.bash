@@ -29,7 +29,7 @@ _hyperfinder() {
             # A plain number; offer nothing.
             return
             ;;
-        --exclude|--ext|--min-size|--max-size|--newer-than|--content|--content-max-size)
+        --exclude|--ext|--min-size|--max-size|--newer-than|--older-than|--content|--content-max-size)
             # Values may name files or are free-form; fall back to paths.
             COMPREPLY=($(compgen -f -- "$cur"))
             return
@@ -41,7 +41,7 @@ _hyperfinder() {
             COMPREPLY=($(compgen -W "--help --version --threads --ignore-case
                 --case-sensitive --glob --regex --max-depth --max-results
                 --absolute --type --quiet --exec --exec-batch --sort --exclude --ext
-                --hidden --min-size --max-size --newer-than --content
+                --hidden --min-size --max-size --newer-than --older-than --content
                 --content-max-size --follow-symlinks --count --json --print0
                 --no-color --color" -- "$cur"))
             ;;

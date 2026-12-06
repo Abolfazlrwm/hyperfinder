@@ -91,7 +91,7 @@ survives every platform the tests cover.
 changes which kinds are reported - a matching directory is still descended
 into, and a link is reported under its own name without being looked through -
 while size, time and content filters stay file-only. `--min-size`,
-`--max-size` and `--newer-than` need metadata; they take a stat call only when
+`--max-size`, `--newer-than` and `--older-than` need metadata; they take a stat call only when
 active and only when the enumerator did not already supply the value, so an
 unfiltered scan pays nothing for them. `--content` reads regular files in
 64 KiB chunks, probes the first 8 KiB for a NUL (binary files are skipped

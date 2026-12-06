@@ -2,6 +2,7 @@
 
 #include <hyperfinder/cli.h>
 
+#include <chrono>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -171,6 +172,32 @@ TEST_CASE("--exec passes option-like tokens to the command verbatim") {
     REQUIRE(literal.should_run);
     CHECK(literal.options.query == "--exec");
     CHECK(literal.options.exec.empty());
+}
+
+TEST_CASE("--older-than parses windows and dates and rejects an empty window") {
+    const auto window = parse({"--older-than", "30d", "log"});
+    REQUIRE(window.should_run);
+    CHECK(window.options.older_than_enabled);
+    CHECK(window.options.older_than == std::chrono::seconds(30 * 24 * 60 * 60));
+    CHECK(window.options.older_than_date.empty());
+
+    const auto date = parse({"--older-than", "2026-01-31", "log"});
+    REQUIRE(date.should_run);
+    CHECK(date.options.older_than_date == "2026-01-31");
+
+    const auto bad_unit = parse({"--older-than", "7x", "log"});
+    CHECK_FALSE(bad_unit.should_run);
+    CHECK(bad_unit.exit_code == 2);
+    CHECK(bad_unit.stderr_text.find("--older-than unit") != std::string::npos);
+
+    // Younger than a week AND older than a month cannot match anything.
+    const auto empty = parse({"--newer-than", "7d", "--older-than", "30d", "log"});
+    CHECK_FALSE(empty.should_run);
+    CHECK(empty.exit_code == 2);
+    CHECK(empty.stderr_text.find("no time window") != std::string::npos);
+
+    const auto sane = parse({"--newer-than", "30d", "--older-than", "7d", "log"});
+    CHECK(sane.should_run);
 }
 
 TEST_CASE("--exec without a command is a usage error") {

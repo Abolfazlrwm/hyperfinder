@@ -272,6 +272,9 @@ FileSearcher::FileSearcher(Options opts)
     // midnight of that day, converted from the system clock. The CLI validates
     // the date, so a bad value here means the two layers disagree; throw rather
     // than silently matching everything.
+    const std::int64_t now_seconds = std::chrono::duration_cast<std::chrono::seconds>(
+                                         fs::file_time_type::clock::now().time_since_epoch())
+                                         .count();
     if (options.newer_than_enabled) {
         if (!options.newer_than_date.empty()) {
             if (!parseIsoDate(options.newer_than_date, cutoff_seconds_)) {
@@ -279,12 +282,27 @@ FileSearcher::FileSearcher(Options opts)
                                             options.newer_than_date);
             }
         } else {
-            cutoff_seconds_ = std::chrono::duration_cast<std::chrono::seconds>(
-                                  fs::file_time_type::clock::now().time_since_epoch())
-                                  .count() -
-                              options.newer_than.count();
+            cutoff_seconds_ = now_seconds - options.newer_than.count();
         }
         has_cutoff_ = true;
+    }
+    // --older-than resolves the same way and bounds the other side.
+    if (options.older_than_enabled) {
+        if (!options.older_than_date.empty()) {
+            if (!parseIsoDate(options.older_than_date, upper_cutoff_seconds_)) {
+                throw std::invalid_argument("invalid --older-than date: " +
+                                            options.older_than_date);
+            }
+        } else {
+            upper_cutoff_seconds_ = now_seconds - options.older_than.count();
+        }
+        has_upper_cutoff_ = true;
+    }
+    // Both bounds resolved: a window that is empty by construction is a
+    // mistake in the invocation, not a search that happens to find nothing.
+    if (has_cutoff_ && has_upper_cutoff_ && upper_cutoff_seconds_ <= cutoff_seconds_) {
+        throw std::invalid_argument(
+            "--older-than and --newer-than leave no time window between them");
     }
 
     // --absolute: anchor the scan at the absolute form of the root once, so
@@ -366,7 +384,7 @@ bool FileSearcher::passesSizeAndTime(EntryRecord& entry) {
         if (size < options.min_size || size > options.max_size) return false;
     }
 
-    if (has_cutoff_) {
+    if (has_cutoff_ || has_upper_cutoff_) {
         std::int64_t mtime_seconds = entry.mtime_seconds;
         if (!entry.mtime_known) {
             std::error_code ec;
@@ -381,8 +399,10 @@ bool FileSearcher::passesSizeAndTime(EntryRecord& entry) {
             entry.mtime_known = true;
         }
         // "Newer than X" includes X itself, so a file touched exactly at the
-        // cutoff is reported.
-        if (mtime_seconds < cutoff_seconds_) return false;
+        // cutoff is reported; "older than X" excludes it, so the two flags
+        // given the same X split the files without overlap or gap.
+        if (has_cutoff_ && mtime_seconds < cutoff_seconds_) return false;
+        if (has_upper_cutoff_ && mtime_seconds >= upper_cutoff_seconds_) return false;
     }
 
     return true;

@@ -25,6 +25,7 @@ _hyperfinder() {
         '--min-size=[minimum file size in bytes; k, M, G suffixes]:size:'
         '--max-size=[maximum file size in bytes; k, M, G suffixes]:size:'
         '--newer-than=[only files modified within a window (7d) or on/after a date (YYYY-MM-DD)]:when:'
+        '--older-than=[only files modified longer ago than a window (30d) or before a date (YYYY-MM-DD)]:when:'
         '--content=[only files whose contents contain this literal text]:text:'
         '--content-max-size=[skip content search in files larger than this (default 16M)]:size:'
         '--follow-symlinks[follow directory symlinks (cycles are detected)]'

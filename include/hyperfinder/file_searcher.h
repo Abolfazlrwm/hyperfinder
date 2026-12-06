@@ -181,6 +181,10 @@ private:
     // reasonable thing to ask for. Comparing in seconds sidesteps that.
     bool has_cutoff_ = false;
     std::int64_t cutoff_seconds_ = 0;
+    // The --older-than bound, on the same clock: a file is reported only when
+    // its mtime is strictly before it.
+    bool has_upper_cutoff_ = false;
+    std::int64_t upper_cutoff_seconds_ = 0;
 
     fs::path rootPath;
     std::vector<std::string> matches;

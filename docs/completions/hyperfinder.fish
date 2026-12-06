@@ -22,6 +22,7 @@ complete -c hyperfinder -l hidden -d 'Also descend into and report hidden entrie
 complete -c hyperfinder -l min-size -r -d 'Minimum file size in bytes; k, M, G suffixes'
 complete -c hyperfinder -l max-size -r -d 'Maximum file size in bytes; k, M, G suffixes'
 complete -c hyperfinder -l newer-than -r -d 'Only files modified within a window (7d) or on/after a date (YYYY-MM-DD)'
+complete -c hyperfinder -l older-than -r -d 'Only files modified longer ago than a window (30d) or before a date (YYYY-MM-DD)'
 complete -c hyperfinder -l content -r -d 'Only files whose contents contain this literal text'
 complete -c hyperfinder -l content-max-size -r -d 'Skip content search in files larger than this (default 16M)'
 complete -c hyperfinder -l follow-symlinks -d 'Follow directory symlinks (cycles are detected)'

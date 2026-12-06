@@ -138,11 +138,12 @@ std::string parseSize(const std::string& text, std::uintmax_t& out) {
     return {};
 }
 
-// Parses --newer-than. Accepts a duration (digits plus one of s, m, h, d, w) or
-// an ISO date (YYYY-MM-DD). The date is only range-checked here; the searcher
-// does the exact calendar validation when it resolves the cutoff.
-std::string parseNewerThan(const std::string& text, bool& enabled, std::chrono::seconds& window,
-                           std::string& date) {
+// Parses --newer-than and --older-than (`flag` names the option in the
+// messages). Accepts a duration (digits plus one of s, m, h, d, w) or an ISO
+// date (YYYY-MM-DD). The date is only range-checked here; the searcher does the
+// exact calendar validation when it resolves the cutoff.
+std::string parseTimeBound(const std::string& flag, const std::string& text, bool& enabled,
+                           std::chrono::seconds& window, std::string& date) {
     if (text.size() == 10 && text[4] == '-' && text[7] == '-') {
         int year = 0;
         int month = 0;
@@ -163,7 +164,7 @@ std::string parseNewerThan(const std::string& text, bool& enabled, std::chrono::
             date = text;
             return {};
         }
-        return "--newer-than '" + text + "' is not a valid date (expected YYYY-MM-DD)";
+        return flag + " '" + text + "' is not a valid date (expected YYYY-MM-DD)";
     }
 
     std::uintmax_t value = 0;
@@ -173,12 +174,12 @@ std::string parseNewerThan(const std::string& text, bool& enabled, std::chrono::
         any_digit = true;
         const std::uintmax_t digit = static_cast<std::uintmax_t>(text[i] - '0');
         if (value > (std::numeric_limits<std::uintmax_t>::max() - digit) / 10) {
-            return "--newer-than '" + text + "' is too large";
+            return flag + " '" + text + "' is too large";
         }
         value = value * 10 + digit;
     }
     if (!any_digit || i + 1 != text.size()) {
-        return "--newer-than must be a duration (7d, 12h, 30m) or a date (YYYY-MM-DD)";
+        return flag + " must be a duration (7d, 12h, 30m) or a date (YYYY-MM-DD)";
     }
 
     std::uintmax_t seconds_per_unit = 0;
@@ -199,12 +200,12 @@ std::string parseNewerThan(const std::string& text, bool& enabled, std::chrono::
             seconds_per_unit = 7 * 24 * 60 * 60;
             break;
         default:
-            return "--newer-than unit must be one of s, m, h, d, w (got '" +
-                   std::string(1, text[i]) + "')";
+            return flag + " unit must be one of s, m, h, d, w (got '" + std::string(1, text[i]) +
+                   "')";
     }
     if (value >
         static_cast<std::uintmax_t>(std::numeric_limits<std::int64_t>::max()) / seconds_per_unit) {
-        return "--newer-than '" + text + "' is too large";
+        return flag + " '" + text + "' is too large";
     }
     enabled = true;
     window = std::chrono::seconds(static_cast<std::int64_t>(value * seconds_per_unit));
@@ -301,6 +302,7 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     std::string min_size_str;
     std::string max_size_str;
     std::string newer_than_str;
+    std::string older_than_str;
     std::string content;
     std::string content_max_size_str;
 
@@ -369,6 +371,9 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     app.add_option("--newer-than", newer_than_str,
                    "Only files modified within a window (7d, 12h, 30m) or on/after a date "
                    "(YYYY-MM-DD)");
+    app.add_option("--older-than", older_than_str,
+                   "Only files last modified longer ago than a window (30d, 12h) or before a "
+                   "date (YYYY-MM-DD)");
 
     app.add_option("--content", content,
                    "Only report files whose contents contain this literal text");
@@ -517,9 +522,28 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     std::chrono::seconds newer_than{0};
     std::string newer_than_date;
     if (!newer_than_str.empty()) {
-        const std::string error =
-            parseNewerThan(newer_than_str, newer_than_enabled, newer_than, newer_than_date);
+        const std::string error = parseTimeBound("--newer-than", newer_than_str, newer_than_enabled,
+                                                 newer_than, newer_than_date);
         if (!error.empty()) return usageError(error);
+    }
+
+    // --older-than: the same two spellings, bounding the other side.
+    bool older_than_enabled = false;
+    std::chrono::seconds older_than{0};
+    std::string older_than_date;
+    if (!older_than_str.empty()) {
+        const std::string error = parseTimeBound("--older-than", older_than_str, older_than_enabled,
+                                                 older_than, older_than_date);
+        if (!error.empty()) return usageError(error);
+    }
+    // Two relative windows can be compared right here: --newer-than 7d with
+    // --older-than 30d asks for files both younger than a week and older
+    // than a month. Windows mixed with dates are checked by the searcher,
+    // once both cutoffs are resolved to the same clock.
+    if (newer_than_enabled && older_than_enabled && newer_than_date.empty() &&
+        older_than_date.empty() && older_than >= newer_than) {
+        return usageError("--older-than " + older_than_str + " and --newer-than " + newer_than_str +
+                          " leave no time window between them");
     }
 
     // Content-search size cap. 16 MiB unless overridden.
@@ -620,6 +644,9 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     result.options.newer_than_enabled = newer_than_enabled;
     result.options.newer_than = newer_than;
     result.options.newer_than_date = std::move(newer_than_date);
+    result.options.older_than_enabled = older_than_enabled;
+    result.options.older_than = older_than;
+    result.options.older_than_date = std::move(older_than_date);
     result.options.content = std::move(content);
     result.options.content_max_size = content_max_size;
     result.options.color = color_mode;

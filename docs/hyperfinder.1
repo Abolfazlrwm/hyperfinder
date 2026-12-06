@@ -154,6 +154,15 @@ or an ISO date
 .B YYYY-MM-DD
 (measured from local midnight of that day).
 .TP
+.B \-\-older\-than " " \fIWHEN\fR
+Only report files last modified strictly before the cutoff, with the same
+two spellings as
+.BR \-\-newer\-than .
+The two options given the same
+.I WHEN
+split the files without overlap; together they select a window, and a window
+that is empty by construction is a usage error.
+.TP
 .B \-\-content " " \fITEXT\fR
 Search file contents for the literal text
 .I TEXT
