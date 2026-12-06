@@ -18,6 +18,8 @@ walking it sequentially.
 - Case-insensitive matching on file names, or `--case-sensitive`
 - Three matching modes: substring (default), `--glob`, and `--regex`
 - Filters: `--max-depth`, `--ext`, `--exclude`, `--hidden`, `--type f|d|l`
+- `--gitignore` skips what git ignores: nested `.gitignore` files, the ones above
+  the search root up to the repository root, and `.git/info/exclude`
 - Size and age filters: `--min-size`, `--max-size`, `--newer-than`, `--older-than`
 - `--max-results` stops the walk early once enough matches are found
 - `--content` searches inside files and reports `path:line:text`
@@ -206,6 +208,7 @@ $ hyperfinder --older-than 30d --ext log /var/log
 | `--ext EXT` | keep one extension, with or without the dot; repeatable |
 | `--exclude GLOB` | skip entries whose name matches the glob; repeatable |
 | `--hidden` | include hidden files and descend into hidden directories |
+| `--gitignore` | skip entries git ignores (`.gitignore` files, `.git/info/exclude`) and never enter `.git` |
 | `--min-size SIZE` | minimum size in bytes, with an optional `k`, `M` or `G` suffix (decimal) |
 | `--max-size SIZE` | maximum size in bytes, same suffixes |
 | `--newer-than WHEN` | modified within a window (`7d`, `12h`, `30m`, ... with `s`/`m`/`h`/`d`/`w`) or on/after a date (`YYYY-MM-DD`) |
@@ -296,6 +299,18 @@ are deliberately narrower than "Unicode support" would suggest.
   7d`: last month, except the last week); a window that is empty by
   construction is a usage error (exit 2) rather than a search that finds
   nothing.
+- **`--gitignore` follows git's rules.** Every `.gitignore` inside the tree
+  applies to its directory and below; the ones between the repository root
+  (the nearest ancestor holding `.git`) and the search root apply too, as does
+  `.git/info/exclude`. The deepest file with an opinion decides, the last
+  matching line within a file wins, `!` re-includes, a trailing `/` matches
+  directories only, a slash elsewhere anchors the pattern to its file's
+  directory, and `**` spans directories. An ignored directory is pruned, not
+  filtered, so `node_modules/` costs nothing. The `.git` directory itself is
+  never entered, even with `--hidden`. Rules fold case on Windows and macOS,
+  where git's `core.ignorecase` defaults to true. Not read: the global
+  `core.excludesFile` and per-directory `.ignore` files. On this repository the
+  result is identical to `git ls-files -co --exclude-standard`.
 - **Hidden** means a leading dot on POSIX. On Windows it means a leading dot or
   the `FILE_ATTRIBUTE_HIDDEN` attribute, which is what Explorer's "Hidden"
   checkbox sets.
@@ -338,6 +353,7 @@ CMake scripts for the executable, all registered with CTest.
 | Tree shapes | deep tree, 3000 files in one directory |
 | Links | symlink and junction cycles, followed and not followed |
 | Filters | depth, extension, exclude globs, hidden files and directories |
+| Ignore files | git's wildmatch cases, gitignore syntax, nested and ancestor `.gitignore`, `.git/info/exclude`, pruning |
 | Matching modes | glob and regex queries, invalid regex, case sensitivity, a Persian regex |
 | Size and time | min/max size, inclusive bounds, a back-dated file, relative and date cutoffs |
 | Content search | line numbers, a match across a chunk boundary, CRLF, binary skip, long-line truncation, UTF-8 |

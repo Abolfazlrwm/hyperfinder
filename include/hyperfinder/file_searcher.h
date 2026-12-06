@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include <hyperfinder/ignore.h>
 #include <hyperfinder/options.h>
 #include <hyperfinder/thread_pool.h>
 
@@ -117,16 +118,27 @@ private:
     };
 
     // depth is the level of `path` itself: 0 for the root, 1 for its children.
-    void scanDirectory(const fs::path& path, std::size_t depth);
+    // `ignores` is the chain of ignore files in effect for `path`'s parent;
+    // the directory's own .gitignore, if any, is added on top of it here.
+    void scanDirectory(const fs::path& path, std::size_t depth, const IgnoreChain& ignores);
 
     // Enumerates one directory and hands every entry to considerEntry. There is
     // one implementation per platform: FindFirstFileExW on Windows, a
     // directory_iterator elsewhere. Both only decide *how to list* a directory;
     // what to do with an entry lives in considerEntry alone.
-    void enumerateInto(const fs::path& path, std::size_t depth,
+    void enumerateInto(const fs::path& path, std::size_t depth, const IgnoreChain& ignores,
                        std::vector<std::pair<std::string, MatchMeta>>& found);
 
-    void submit(const fs::path& path, std::size_t depth);
+    void submit(const fs::path& path, std::size_t depth, IgnoreChain ignores);
+
+    // --gitignore: the chain for `directory` - `inherited` plus the
+    // directory's own .gitignore when it has one with at least one rule.
+    IgnoreChain withIgnoreFile(const fs::path& directory, const IgnoreChain& inherited) const;
+
+    // --gitignore: the ignore files that apply to the search root from
+    // outside the walk - .git/info/exclude and every .gitignore between the
+    // repository root and the search root. Empty outside a repository.
+    IgnoreChain ancestorIgnores() const;
     void recordError(std::exception_ptr error);
     bool nameMatches(std::string_view filename) const;
 
@@ -135,7 +147,7 @@ private:
     // cannot drift apart. `entry` is non-const because the attribute stats this
     // path takes (for the filters, or for --sort) are written back, so a later
     // consumer never repeats them.
-    void considerEntry(EntryRecord& entry, std::size_t depth,
+    void considerEntry(EntryRecord& entry, std::size_t depth, const IgnoreChain& ignores,
                        std::vector<std::pair<std::string, MatchMeta>>& found);
 
     // Applies the --min-size/--max-size and --newer-than bounds to a regular

@@ -124,6 +124,18 @@ link is reported under its own name and is never looked through without
 .TP
 .B \-\-hidden
 Also descend into hidden directories and report hidden files.
+.TP
+.B \-\-gitignore
+Skip what git ignores: every
+.I .gitignore
+in the tree, the ones between the repository root and the search root, and
+.IR .git/info/exclude ,
+with git's precedence (the deepest file decides, the last matching line wins,
+.B !
+re-includes). Ignored directories are not descended into, and the
+.I .git
+directory is never entered, even with
+.BR \-\-hidden .
 Without it, entries whose name starts with a dot are skipped.
 .TP
 .B \-\-min\-size " " \fISIZE\fR

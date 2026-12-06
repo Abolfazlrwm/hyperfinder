@@ -119,6 +119,12 @@ struct Options {
     std::chrono::seconds older_than{0};
     std::string older_than_date;
 
+    // Honour .gitignore files the way git does: those inside the tree, those
+    // between the repository root and the search root, and the repository's
+    // .git/info/exclude. The .git directory itself is never entered. Off by
+    // default, so a plain search keeps reporting everything.
+    bool respect_gitignore = false;
+
     // Follow directory links. Off by default, because a cycle would otherwise
     // make the scan run forever.
     bool follow_symlinks = false;

@@ -293,6 +293,7 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     std::vector<std::string> exclude;
     std::vector<std::string> extensions;
     bool include_hidden = false;
+    bool respect_gitignore = false;
     bool follow_symlinks = false;
     bool count_only = false;
     bool no_color = false;
@@ -363,6 +364,10 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
 
     app.add_flag("--hidden", include_hidden,
                  "Descend into hidden directories and report hidden files");
+
+    app.add_flag("--gitignore", respect_gitignore,
+                 "Skip what .gitignore files, .git/info/exclude and the repository's .git hide, "
+                 "the way git does");
 
     app.add_option("--min-size", min_size_str,
                    "Minimum file size in bytes; accepts a k, M or G suffix (e.g. 10k, 5M)");
@@ -617,6 +622,7 @@ ParseResult parseArguments(const std::vector<std::string>& args) {
     }
 
     result.options.include_hidden = include_hidden;
+    result.options.respect_gitignore = respect_gitignore;
     result.options.follow_symlinks = follow_symlinks;
     result.options.count_only = count_only;
     result.options.max_results = max_results;

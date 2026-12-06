@@ -19,6 +19,7 @@ complete -c hyperfinder -l sort -r -f -a 'size mtime' -d 'Order results by size 
 complete -c hyperfinder -l exclude -r -d 'Glob pattern to exclude; repeatable'
 complete -c hyperfinder -l ext -r -d 'File extension to keep; repeatable'
 complete -c hyperfinder -l hidden -d 'Also descend into and report hidden entries'
+complete -c hyperfinder -l gitignore -d 'Skip what .gitignore and .git/info/exclude hide'
 complete -c hyperfinder -l min-size -r -d 'Minimum file size in bytes; k, M, G suffixes'
 complete -c hyperfinder -l max-size -r -d 'Maximum file size in bytes; k, M, G suffixes'
 complete -c hyperfinder -l newer-than -r -d 'Only files modified within a window (7d) or on/after a date (YYYY-MM-DD)'

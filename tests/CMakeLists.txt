@@ -25,6 +25,7 @@ add_executable(hyperfinder_tests
     test_thread_pool.cpp
     test_file_searcher.cpp
     test_exec_runner.cpp
+    test_ignore.cpp
     test_filters.cpp
     test_cli.cpp
     test_json.cpp
@@ -300,6 +301,22 @@ if(WIN32)
         CODE 2 ARGS txt|${HYPERFINDER_CLI_FIXTURE}|--exec|cmd|/c|exit|3
         STDERR "exited with status 3")
 endif()
+
+# --gitignore end to end: a two-file fixture where .gitignore hides one.
+set(HYPERFINDER_GITIGNORE_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/gitignore_fixture")
+file(REMOVE_RECURSE "${HYPERFINDER_GITIGNORE_FIXTURE}")
+file(MAKE_DIRECTORY "${HYPERFINDER_GITIGNORE_FIXTURE}")
+file(WRITE "${HYPERFINDER_GITIGNORE_FIXTURE}/.gitignore" "*.log\n")
+file(WRITE "${HYPERFINDER_GITIGNORE_FIXTURE}/keep.txt" "x")
+file(WRITE "${HYPERFINDER_GITIGNORE_FIXTURE}/drop.log" "x")
+
+hyperfinder_cli_test(cli_gitignore_off_by_default
+    CODE 0 ARGS --count|.|${HYPERFINDER_GITIGNORE_FIXTURE}
+    STDOUT_EXACT 2)
+
+hyperfinder_cli_test(cli_gitignore_hides_ignored_files
+    CODE 0 ARGS --gitignore|.|${HYPERFINDER_GITIGNORE_FIXTURE}
+    STDOUT "keep\\.txt" UNEXPECT_STDOUT "drop\\.log" STDERR "1 match")
 
 # UTF-8 round trip: Persian, accented and emoji names. The literals live in the
 # script because a non-ASCII argument does not survive CTest's command line on

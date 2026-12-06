@@ -22,6 +22,7 @@ _hyperfinder() {
         '*'--exclude='[glob pattern to exclude; repeatable]:pattern:'
         '*'--ext='[file extension to keep; repeatable]:extension:'
         '--hidden[also descend into and report hidden entries]'
+        '--gitignore[skip what .gitignore and .git/info/exclude hide]'
         '--min-size=[minimum file size in bytes; k, M, G suffixes]:size:'
         '--max-size=[maximum file size in bytes; k, M, G suffixes]:size:'
         '--newer-than=[only files modified within a window (7d) or on/after a date (YYYY-MM-DD)]:when:'
