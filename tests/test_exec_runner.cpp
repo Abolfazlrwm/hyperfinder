@@ -6,6 +6,17 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <system_error>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -146,3 +157,114 @@ TEST_CASE("runExecBatch runs one command with every path") {
     CHECK(missing.failures[0].find("could not spawn") != std::string::npos);
     CHECK(missing.failures[0].find("2 path(s)") != std::string::npos);
 }
+
+TEST_CASE("an empty command template runs nothing") {
+    // Without the guard the path itself would be spawned as the program.
+    const auto per_match = runExecPerMatch({}, {"anything"});
+    CHECK(per_match.ran == 0);
+    CHECK(per_match.failures.empty());
+    const auto batch = runExecBatch({}, {"anything"});
+    CHECK(batch.ran == 0);
+    CHECK(batch.failures.empty());
+}
+
+#if defined(_WIN32)
+
+namespace {
+
+// Restores the working directory when a test changes it. Declare it after the
+// TempTree, so the directory is left before the tree is removed.
+struct CurrentDirectoryGuard {
+    fs::path saved = fs::current_path();
+
+    ~CurrentDirectoryGuard() {
+        std::error_code ec;
+        fs::current_path(saved, ec);
+    }
+};
+
+fs::path systemDirectory() {
+    wchar_t buffer[MAX_PATH];
+    const UINT length = ::GetSystemDirectoryW(buffer, MAX_PATH);
+    REQUIRE(length > 0);
+    return fs::path(std::wstring(buffer, length));
+}
+
+std::wstring lower(std::wstring text) {
+    for (wchar_t& c : text) {
+        if (c >= L'A' && c <= L'Z') c = static_cast<wchar_t>(c - L'A' + L'a');
+    }
+    return text;
+}
+
+}  // namespace
+
+TEST_CASE("Windows: a bare program name never resolves to the current directory") {
+    TempTree tree("exec_planting");
+    tree.makeFile("x.txt");
+    fs::copy_file(systemDirectory() / "cmd.exe", tree.root() / "hfplanted.exe");
+    CurrentDirectoryGuard guard;
+    fs::current_path(tree.root());
+
+    // CreateProcessW's own search would find .\hfplanted.exe first; the
+    // runner's PATH search must not.
+    CHECK(detail::resolveWindowsProgram(L"hfplanted").empty());
+    const auto bare = runExecPerMatch({"hfplanted", "/c", "exit", "0"}, {"x.txt"});
+    CHECK(bare.ran == 0);
+    REQUIRE(bare.failures.size() == 1);
+    CHECK(bare.failures[0].find("not found on PATH") != std::string::npos);
+
+    // An explicit relative path is a deliberate choice and still runs.
+    const auto explicit_path = runExecPerMatch({".\\hfplanted.exe", "/c", "exit", "0"}, {"x.txt"});
+    CHECK(explicit_path.ran == 1);
+    CHECK(explicit_path.failures.empty());
+}
+
+TEST_CASE("Windows: PATH lookup applies PATHEXT the way a shell does") {
+    const std::wstring cmd = lower(detail::resolveWindowsProgram(L"cmd"));
+    REQUIRE_FALSE(cmd.empty());
+    CHECK(cmd.size() > 8);
+    CHECK(cmd.substr(cmd.size() - 8) == L"\\cmd.exe");
+    CHECK(lower(detail::resolveWindowsProgram(L"cmd.exe")) == cmd);
+    CHECK(detail::resolveWindowsProgram(L"hyperfinder-no-such-program-xyz").empty());
+}
+
+TEST_CASE("Windows: batch scripts are recognised and their arguments vetted") {
+    CHECK(detail::isWindowsBatchFile(L"C:\\tools\\run.bat"));
+    CHECK(detail::isWindowsBatchFile(L"C:\\tools\\RUN.CMD"));
+    CHECK_FALSE(detail::isWindowsBatchFile(L"C:\\tools\\run.exe"));
+    CHECK_FALSE(detail::isWindowsBatchFile(L"C:\\tools.bat\\run"));
+
+    // Plain text once quoted: these are common in real file names.
+    CHECK(detail::isSafeBatchArgument(L"C:\\data\\report (1) & notes^!.txt"));
+    // Still interpreted by cmd.exe inside quotes.
+    CHECK_FALSE(detail::isSafeBatchArgument(L"100%.txt"));
+    CHECK_FALSE(detail::isSafeBatchArgument(L"say \"hi\""));
+    CHECK_FALSE(detail::isSafeBatchArgument(L"two\nlines"));
+}
+
+TEST_CASE("Windows: a file name cannot inject a command into a batch script") {
+    TempTree tree("exec_batch_script");
+    const fs::path script =
+        tree.makeFile("show.bat", "@echo off\r\n>\"%~dp0out.txt\" echo \"%~1\"\r\n");
+    tree.makeFile("a&echo INJECTED.txt");
+    const std::string target = (tree.root() / "a&echo INJECTED.txt").u8string();
+
+    // Before the fix cmd.exe split the command line at '&': the script saw
+    // "...\a" and a second command echoed "INJECTED.txt".
+    const auto ran = runExecPerMatch({script.u8string()}, {target});
+    CHECK(ran.ran == 1);
+    CHECK(ran.failures.empty());
+    std::ifstream written(tree.root() / "out.txt");
+    std::string line;
+    REQUIRE(std::getline(written, line));
+    CHECK(line == "\"" + target + "\"");
+
+    // % would still be expanded inside quotes, so the run is refused.
+    const auto refused = runExecPerMatch({script.u8string()}, {"100%PATH%.txt"});
+    CHECK(refused.ran == 0);
+    REQUIRE(refused.failures.size() == 1);
+    CHECK(refused.failures[0].find("refusing") != std::string::npos);
+}
+
+#endif

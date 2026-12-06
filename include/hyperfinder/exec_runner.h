@@ -18,7 +18,7 @@ struct ExecResult {
 
 // Runs `command_template` once per path, in order, replacing every "{}" with
 // the path (a template without the placeholder gets the path appended, xargs
-// style).
+// style). An empty template runs nothing.
 //
 // The program is spawned directly - posix_spawnp on Unix, CreateProcessW on
 // Windows - and never through a shell, so a path such as "x; rm -rf ~" stays
@@ -26,6 +26,13 @@ struct ExecResult {
 // looked up on PATH the way a shell would; everything after it is passed
 // through untouched. A failing or missing command is collected into
 // `failures` and does not stop the remaining runs.
+//
+// Windows specifics: a bare program name is resolved against PATH (with the
+// PATHEXT extensions) and then the system directories, but never against the
+// current directory, so a planted executable cannot shadow the real one. A
+// .bat or .cmd target runs through cmd.exe with every argument quoted, and an
+// argument cmd.exe would still interpret (%, a quote, a line break) makes
+// that run fail instead of reaching the interpreter.
 ExecResult runExecPerMatch(const std::vector<std::string>& command_template,
                            const std::vector<std::string>& paths);
 
@@ -41,6 +48,24 @@ ExecResult runExecPerMatch(const std::vector<std::string>& command_template,
 // there is a single run, one failing exit means one recorded failure.
 ExecResult runExecBatch(const std::vector<std::string>& command_template,
                         const std::vector<std::string>& paths);
+
+#if defined(_WIN32)
+// Implementation details of the Windows runner, exposed for the tests.
+namespace detail {
+
+// The full path CreateProcessW should start for `program`, or an empty string
+// when it cannot be found. See runExecPerMatch for the search order.
+std::wstring resolveWindowsProgram(const std::wstring& program);
+
+// True for a .bat or .cmd file, which Windows can only run through cmd.exe.
+bool isWindowsBatchFile(const std::wstring& program);
+
+// True when `argument` can be handed to a batch script, quoted, without
+// cmd.exe interpreting any part of it.
+bool isSafeBatchArgument(const std::wstring& argument);
+
+}  // namespace detail
+#endif
 
 }  // namespace hyperfinder
 
