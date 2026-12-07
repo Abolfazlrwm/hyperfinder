@@ -96,7 +96,7 @@ A container image is built and scanned (trivy gate on critical and high
 findings) by CI with every release:
 
 ```bash
-docker run --rm ghcr.io/abolfazlrwm/hyperfinder:v1.8.0 --count --ext log .
+docker run --rm ghcr.io/abolfazlrwm/hyperfinder:v1.8.1 --count --ext log .
 ```
 
 The image carries the executable, this README, the license, the man page and
@@ -404,8 +404,8 @@ Every number and claim on this page comes from a command that was actually run.
 Unless stated otherwise the machine is **Windows 11, MinGW-w64 GCC 16.2.0,
 CMake 4.4.4, Ninja**.
 
-- **1.8.0, Windows 11, MSVC 2022 (Visual Studio generator), Release**: zero
-  warnings; `ctest -C Release` passes all **66 tests - 194 doctest cases, 61
+- **1.8.1, Windows 11, MSVC 2022 (Visual Studio generator), Release**: zero
+  warnings; `ctest -C Release` passes all **66 tests - 195 doctest cases, 61
   end-to-end cases and 4 fuzz-corpus replays**. The same tree passed every CI job (Linux GCC/Clang,
   macOS, MSVC, ASan+UBSan, TSan, coverage gate, clang-format 18, CodeQL,
   container) before the release was tagged.
