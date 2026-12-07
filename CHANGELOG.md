@@ -42,6 +42,12 @@ only behaviour that moves is listed under "Changed".
 - `--older-than WHEN`: the complement of `--newer-than` (same window or date
   syntax, strictly before the cutoff). Together they select a time window, and
   an empty window is a usage error.
+- Fuzzing: libFuzzer harnesses for the gitignore parser and wildmatch, the
+  glob matcher, the JSON and terminal encoders and the command-line parser,
+  each asserting properties (a literal pattern matches exactly itself, escaped
+  JSON is valid UTF-8 with every quote escaped, ...). CI explores each for
+  60 s under ASan and UBSan; every normal test build replays the seed corpus,
+  so the harnesses also run under MSVC.
 
 ### Fixed
 
@@ -64,6 +70,10 @@ only behaviour that moves is listed under "Changed".
 - Windows: the console code page was left at UTF-8 after hyperfinder exited;
   the original page is restored on exit and on Ctrl+C.
 - The one MSVC warning in the tree (C4996, `getenv`) is gone.
+- `--glob`/`--exclude`: a name ending in a truncated UTF-8 sequence (legal on
+  POSIX) did not match itself as a literal pattern, because the matcher stepped
+  past the end of the name. Found while writing the fuzz oracle.
+- CI jobs now run with a read-only token (`permissions: contents: read`).
 
 ### Changed
 

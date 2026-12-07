@@ -7,6 +7,7 @@
 *.ps1 text eol=crlf
 
 # Binary files must never be converted.
+fuzz/corpus/** binary
 *.png binary
 *.jpg binary
 *.gif binary

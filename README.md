@@ -367,6 +367,7 @@ CMake scripts for the executable, all registered with CTest.
 | Links | symlink and junction cycles, followed and not followed |
 | Filters | depth, extension, exclude globs, hidden files and directories |
 | Ignore files | git's wildmatch cases, gitignore syntax, nested and ancestor `.gitignore`, `.git/info/exclude`, pruning |
+| Fuzzing | property-checking harnesses for wildmatch/gitignore, glob, JSON and terminal encoding and the CLI; replayed over a seed corpus in every build, explored with libFuzzer in CI |
 | Matching modes | glob and regex queries, invalid regex, case sensitivity, a Persian regex |
 | Size and time | min/max size, inclusive bounds, a back-dated file, relative and date cutoffs |
 | Content search | line numbers, a match across a chunk boundary, CRLF, binary skip, long-line truncation, UTF-8 |
@@ -404,8 +405,8 @@ Unless stated otherwise the machine is **Windows 11, MinGW-w64 GCC 16.2.0,
 CMake 4.4.4, Ninja**.
 
 - **1.8.0, Windows 11, MSVC 2022 (Visual Studio generator), Release**: zero
-  warnings; `ctest -C Release` passes all **62 tests - 192 doctest cases plus
-  61 end-to-end cases**. The same tree passed every CI job (Linux GCC/Clang,
+  warnings; `ctest -C Release` passes all **66 tests - 193 doctest cases, 61
+  end-to-end cases and 4 fuzz-corpus replays**. The same tree passed every CI job (Linux GCC/Clang,
   macOS, MSVC, ASan+UBSan, TSan, coverage gate, clang-format 18, CodeQL,
   container) before the release was tagged.
 
