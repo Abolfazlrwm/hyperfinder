@@ -10,6 +10,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Least privilege: every job only reads the repository. Without this block the
+# token gets the repository's default scope, which may include write access.
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     name: ${{ matrix.name }}
@@ -119,9 +124,47 @@ jobs:
 
       - name: Check formatting
         run: >-
-          find src include tests benchmarks
+          find src include tests benchmarks fuzz
           \( -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \)
           | sort | xargs clang-format --dry-run --Werror
+
+  fuzz:
+    # Explores each libFuzzer harness for a fixed time under ASan and UBSan,
+    # starting from the checked-in seed corpus. A property violation or a
+    # sanitizer finding fails the job, and the crashing input is uploaded so
+    # it can be replayed locally and added to the corpus as a regression.
+    name: Fuzz (libFuzzer, 60 s per target)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure
+        run: >
+          cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_CXX_COMPILER=clang++
+          -DHYPERFINDER_BUILD_FUZZERS=ON -DHYPERFINDER_BUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build build-fuzz --parallel
+
+      - name: Fuzz
+        run: |
+          mkdir -p findings
+          for name in cli glob ignore text; do
+            echo "::group::fuzz_${name}"
+            mkdir -p "work/${name}"
+            ./build-fuzz/fuzz/fuzz_${name} -max_total_time=60 -timeout=10 -rss_limit_mb=2048 \
+              -artifact_prefix="findings/${name}-" "work/${name}" "fuzz/corpus/${name}"
+            echo "::endgroup::"
+          done
+
+      - name: Upload findings
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-findings
+          path: findings/
 
   docker:
     # Keeps the Dockerfile honest: it has to build, and the binary inside has

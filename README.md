@@ -18,12 +18,15 @@ walking it sequentially.
 - Case-insensitive matching on file names, or `--case-sensitive`
 - Three matching modes: substring (default), `--glob`, and `--regex`
 - Filters: `--max-depth`, `--ext`, `--exclude`, `--hidden`, `--type f|d|l`
-- Size and age filters: `--min-size`, `--max-size`, `--newer-than`
+- `--gitignore` skips what git ignores: nested `.gitignore` files, the ones above
+  the search root up to the repository root, and `.git/info/exclude`
+- Size and age filters: `--min-size`, `--max-size`, `--newer-than`, `--older-than`
 - `--max-results` stops the walk early once enough matches are found
 - `--content` searches inside files and reports `path:line:text`
 - `--absolute` for absolute output paths
 - `--quiet` for exit-code-only probing that stops at the first match
-- `--exec` runs a command per match (`{}` is the path, spawned without a shell)
+- `--exec` runs a command per match (`{}` is the path, spawned without a shell;
+  every token after the flag, dashes included, belongs to the command)
 - `--exec-batch` runs one command with every match on its command line
 - `--sort size` / `--sort mtime` order results largest-first / newest-first
 - `--follow-symlinks` with cycle detection (off by default)
@@ -93,7 +96,7 @@ A container image is built and scanned (trivy gate on critical and high
 findings) by CI with every release:
 
 ```bash
-docker run --rm ghcr.io/abolfazlrwm/hyperfinder:v1.7.0 --count --ext log .
+docker run --rm ghcr.io/abolfazlrwm/hyperfinder:v1.8.0 --count --ext log .
 ```
 
 The image carries the executable, this README, the license, the man page and
@@ -190,6 +193,7 @@ Size and age narrow the candidate set before a file is even opened:
 
 ```console
 $ hyperfinder --min-size 10k --max-size 2M --newer-than 7d . .
+$ hyperfinder --older-than 30d --ext log /var/log
 ```
 
 ### Options
@@ -205,9 +209,11 @@ $ hyperfinder --min-size 10k --max-size 2M --newer-than 7d . .
 | `--ext EXT` | keep one extension, with or without the dot; repeatable |
 | `--exclude GLOB` | skip entries whose name matches the glob; repeatable |
 | `--hidden` | include hidden files and descend into hidden directories |
+| `--gitignore` | skip entries git ignores (`.gitignore` files, `.git/info/exclude`) and never enter `.git` |
 | `--min-size SIZE` | minimum size in bytes, with an optional `k`, `M` or `G` suffix (decimal) |
 | `--max-size SIZE` | maximum size in bytes, same suffixes |
 | `--newer-than WHEN` | modified within a window (`7d`, `12h`, `30m`, ... with `s`/`m`/`h`/`d`/`w`) or on/after a date (`YYYY-MM-DD`) |
+| `--older-than WHEN` | last modified longer ago than a window (`30d`, ...) or before a date (`YYYY-MM-DD`); combine with `--newer-than` for a window |
 | `--content TEXT` | only report files whose contents contain `TEXT`; prints `path:line:text` |
 | `--content-max-size SIZE` | skip content search in files larger than this (default `16M`) |
 | `--follow-symlinks` | follow directory links, with cycle detection |
@@ -232,6 +238,10 @@ $ hyperfinder --min-size 10k --max-size 2M --newer-than 7d . .
   `xargs -0`. A content record is `path:line:text`.
 - `--json` and `--print0` reject each other, and neither can be combined with
   `--count`. Neither format is coloured.
+- **On a terminal**, control characters in names and content lines (ESC, the
+  rest of C0, DEL and the C1 range) are shown as `?`, so a hostile file name
+  cannot retitle the window or rewrite the screen. Pipes, `--json` and
+  `--print0` always carry the exact bytes.
 - **stderr** carries the summary, warnings about skipped paths, and errors.
 - Line endings are `\n` on every platform, including when stdout is redirected
   on Windows.
@@ -287,12 +297,39 @@ are deliberately narrower than "Unicode support" would suggest.
   seven days"; `2026-01-31` means "modified on or after local midnight of that
   day". The day is checked against the real month length, so `2026-02-31` is
   rejected rather than rolled into March.
+- **`--older-than` is the exact complement.** It takes the same two spellings
+  and keeps files modified strictly *before* the cutoff, so `--newer-than X`
+  and `--older-than X` split a tree between them with no file in both and none
+  in neither. Together they select a window (`--newer-than 30d --older-than
+  7d`: last month, except the last week); a window that is empty by
+  construction is a usage error (exit 2) rather than a search that finds
+  nothing.
+- **`--gitignore` follows git's rules.** Every `.gitignore` inside the tree
+  applies to its directory and below; the ones between the repository root
+  (the nearest ancestor holding `.git`) and the search root apply too, as does
+  `.git/info/exclude`. The deepest file with an opinion decides, the last
+  matching line within a file wins, `!` re-includes, a trailing `/` matches
+  directories only, a slash elsewhere anchors the pattern to its file's
+  directory, and `**` spans directories. An ignored directory is pruned, not
+  filtered, so `node_modules/` costs nothing. The `.git` directory itself is
+  never entered, even with `--hidden`. Rules fold case on Windows and macOS,
+  where git's `core.ignorecase` defaults to true. Not read: the global
+  `core.excludesFile` and per-directory `.ignore` files. On this repository the
+  result is identical to `git ls-files -co --exclude-standard`.
 - **Hidden** means a leading dot on POSIX. On Windows it means a leading dot or
   the `FILE_ATTRIBUTE_HIDDEN` attribute, which is what Explorer's "Hidden"
   checkbox sets.
 - **`--max-depth` counts directory levels.** The root is level 0, so `0` reports
   its direct entries and descends no further, `1` also enters each first-level
   subdirectory, and so on.
+- **`--exec` and `--exec-batch` take the rest of the line verbatim**, so
+  `--exec grep -n TODO {}` passes `-n` to grep. Options for hyperfinder go before
+  the flag. On Windows a bare program name is looked up on `PATH` (with
+  `PATHEXT`) and in the system directories, never in the current directory, so
+  a planted `git.exe` in the tree cannot run in place of the real one; a `.bat`
+  or `.cmd` target runs through `cmd.exe` with every argument quoted, and an
+  argument `cmd.exe` would still interpret (`%`, a quote, a line break) fails
+  that run instead of reaching the interpreter.
 - **Links are not followed** unless `--follow-symlinks` is given. Following a
   link to a directory also makes symlinked *files* visible, since the target is
   what gets classified. Cycles are detected by comparing each directory's final
@@ -329,6 +366,8 @@ CMake scripts for the executable, all registered with CTest.
 | Tree shapes | deep tree, 3000 files in one directory |
 | Links | symlink and junction cycles, followed and not followed |
 | Filters | depth, extension, exclude globs, hidden files and directories |
+| Ignore files | git's wildmatch cases, gitignore syntax, nested and ancestor `.gitignore`, `.git/info/exclude`, pruning |
+| Fuzzing | property-checking harnesses for wildmatch/gitignore, glob, JSON and terminal encoding and the CLI; replayed over a seed corpus in every build, explored with libFuzzer in CI |
 | Matching modes | glob and regex queries, invalid regex, case sensitivity, a Persian regex |
 | Size and time | min/max size, inclusive bounds, a back-dated file, relative and date cutoffs |
 | Content search | line numbers, a match across a chunk boundary, CRLF, binary skip, long-line truncation, UTF-8 |
@@ -365,6 +404,12 @@ Every number and claim on this page comes from a command that was actually run.
 Unless stated otherwise the machine is **Windows 11, MinGW-w64 GCC 16.2.0,
 CMake 4.4.4, Ninja**.
 
+- **1.8.0, Windows 11, MSVC 2022 (Visual Studio generator), Release**: zero
+  warnings; `ctest -C Release` passes all **66 tests - 194 doctest cases, 61
+  end-to-end cases and 4 fuzz-corpus replays**. The same tree passed every CI job (Linux GCC/Clang,
+  macOS, MSVC, ASan+UBSan, TSan, coverage gate, clang-format 18, CodeQL,
+  container) before the release was tagged.
+
 - `cmake --preset dev`, `cmake --build --preset dev` and `ctest --preset dev`
   build with zero warnings and pass: **143 doctest cases / 387 assertions**, plus
   **48 end-to-end cases** that run the built executable. The `release` preset
@@ -382,33 +427,15 @@ CMake 4.4.4, Ninja**.
   through `std::filesystem` without a `\\?\` prefix. Deep trees are scanned up
   to the limit and the remaining paths are counted in the summary, but files
   beyond it are not found. Long-path support is on the roadmap.
-- **Windows scans are slower than Linux ones.** The reparse-point check that
-  keeps junctions from being followed costs one `GetFileAttributesW` per entry.
-  A `FindFirstFileExW`-based walk is planned for the performance phase.
 - **Case folding is ASCII-only** (see above), for file names and for
   `--content` alike: `Straße`/`STRASSE` and `CAFÉ`/`café` do not match.
-- **`.gitignore` rules are not applied.** This is a deliberate decision, not an
-  oversight; see the note below.
+- **`--gitignore` reads `.gitignore` files and `.git/info/exclude` only.** The
+  global `core.excludesFile` and other tools' `.ignore` files are not read, and
+  a nested repository (a submodule) still sees its parent's rules.
 - **`--exclude` matches names, not paths**, so `--exclude build/*` does not mean
   what it does in a shell; exclude the directory name instead.
 - Following a link makes the same file reachable under two names, and both are
   reported; only directory cycles are suppressed.
-
-### Why `.gitignore` is not supported yet
-
-Tools like `fd` and `ripgrep` skip paths that a repository's `.gitignore` rules
-exclude, and that is genuinely useful. Implementing it correctly is harder than
-it looks: the full semantics include negation (`!pattern`), anchoring (`/`),
-directory-only patterns (trailing `/`), nested `.gitignore` files that apply only
-below their own directory, precedence between files, `**` globs, and the global
-and per-repository excludes in `.git/config`. A partial implementation that
-handles the common cases but silently gets precedence or negation wrong is worse
-than none: it hides files a user expects to find and gives no indication why.
-
-So `hyperfinder` does not read `.gitignore` yet. Until it does, the explicit
-`--exclude` flag is the supported way to prune a tree, and it does exactly what
-it says. A correct `.gitignore` implementation is on the roadmap; a half-correct
-one is not.
 
 ## License
 

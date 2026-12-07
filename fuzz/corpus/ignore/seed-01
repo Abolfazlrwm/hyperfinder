@@ -1,0 +1,5 @@
+*.LOG
+debug.log
+# comment
+\#hash
+trail   

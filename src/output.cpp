@@ -2,6 +2,7 @@
 
 #include <hyperfinder/json.h>
 #include <hyperfinder/match.h>
+#include <hyperfinder/terminal_text.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -51,10 +52,50 @@ bool enableVirtualTerminal() {
 }
 
 bool noColorRequested() {
-    // The NO_COLOR convention: any non-empty value disables colour.
+    // The NO_COLOR convention: any non-empty value disables colour. Windows
+    // reads the variable through the wide API: std::getenv is deprecated by
+    // the MSVC CRT (warning C4996), and the length alone answers "non-empty".
+#if defined(_WIN32)
+    wchar_t probe[2];
+    return ::GetEnvironmentVariableW(L"NO_COLOR", probe, 2) > 0;
+#else
     const char* value = std::getenv("NO_COLOR");
     return value != nullptr && value[0] != '\0';
+#endif
 }
+
+// Paths and lines are copied verbatim into a pipe, which is the output
+// contract. On a terminal, a control character in a hostile file name or
+// file line would be executed by the terminal instead of shown, so it is
+// replaced with '?' there (what ls does by default on a TTY).
+std::string terminalSafe(const std::string& text, bool terminal, bool keep_tab) {
+    if (!terminal || !containsControlCharacters(text, keep_tab)) return text;
+    return neutralizeControlCharacters(text, keep_tab);
+}
+
+#if defined(_WIN32)
+// The console code page belongs to the console, not to this process: setting
+// it to UTF-8 and exiting left the user's cmd.exe in code page 65001 for
+// every program that ran after hyperfinder. The original value is restored
+// on a normal exit and on Ctrl+C / Ctrl+Break / close.
+UINT g_saved_output_cp = 0;
+
+void restoreConsoleCodePage() {
+    if (g_saved_output_cp != 0) ::SetConsoleOutputCP(g_saved_output_cp);
+}
+
+BOOL WINAPI restoreOnConsoleEvent(DWORD /*event*/) {
+    restoreConsoleCodePage();
+    return FALSE;  // let the default handler terminate the process as usual
+}
+
+bool isConsoleHandle(DWORD which) {
+    const HANDLE handle = ::GetStdHandle(which);
+    DWORD mode = 0;
+    return handle != nullptr && handle != INVALID_HANDLE_VALUE &&
+           ::GetConsoleMode(handle, &mode) != 0;
+}
+#endif
 
 // Human-friendly elapsed time: "16.9 ms" below a second, "1.24 s" above. Two
 // significant decimals keep the number readable without pretending to a
@@ -150,11 +191,19 @@ std::string highlightContent(const std::string& text, const Options& options) {
 
 void prepareConsole() {
 #if defined(_WIN32)
-    if (stdoutIsTerminal()) {
-        // Windows Terminal and recent consoles render UTF-8 correctly once the
-        // output code page says so. Without it, Persian names become mojibake.
-        ::SetConsoleOutputCP(CP_UTF8);
-    } else {
+    // Windows Terminal and recent consoles render UTF-8 correctly once the
+    // output code page says so. Without it, Persian names become mojibake -
+    // on stdout, and in the warnings and errors on stderr, which may be a
+    // console even when stdout is redirected.
+    if (isConsoleHandle(STD_OUTPUT_HANDLE) || isConsoleHandle(STD_ERROR_HANDLE)) {
+        const UINT current = ::GetConsoleOutputCP();
+        if (current != 0 && current != CP_UTF8 && ::SetConsoleOutputCP(CP_UTF8)) {
+            g_saved_output_cp = current;
+            std::atexit(restoreConsoleCodePage);
+            ::SetConsoleCtrlHandler(restoreOnConsoleEvent, TRUE);
+        }
+    }
+    if (!stdoutIsTerminal()) {
         // Redirected or piped: write the bytes exactly as built. The CRT's text
         // mode would turn every '\n' into "\r\n", which is wrong for a tool
         // whose output is meant to be parsed. The console keeps text mode
@@ -197,9 +246,13 @@ void writeMatches(const std::vector<std::string>& matches, const Options& option
         }
     }
 
+    const bool terminal = stdoutIsTerminal();
     std::string buffer;
     buffer.reserve(matches.size() * 48);
-    for (const std::string& path : matches) {
+    for (const std::string& raw : matches) {
+        // Neutralised before highlighting: the replacement preserves length,
+        // so the matched span lands on the same bytes either way.
+        const std::string path = terminalSafe(raw, terminal, false);
         if (color) {
             buffer += highlight(path, options, compiled);
         } else {
@@ -213,17 +266,21 @@ void writeMatches(const std::vector<std::string>& matches, const Options& option
 
 void writeContentMatches(const std::vector<ContentMatch>& matches, const Options& options,
                          bool color) {
+    const bool terminal = stdoutIsTerminal();
     std::string buffer;
     buffer.reserve(matches.size() * 96);
     for (const ContentMatch& match : matches) {
-        buffer += match.path;
+        buffer += terminalSafe(match.path, terminal, false);
         buffer += ':';
         buffer += std::to_string(match.line);
         buffer += ':';
+        // A line of text keeps its tabs; every other control byte would be
+        // acted on by the terminal (an ANSI escape in a log line, say).
+        const std::string text = terminalSafe(match.text, terminal, true);
         if (color) {
-            buffer += highlightContent(match.text, options);
+            buffer += highlightContent(text, options);
         } else {
-            buffer += match.text;
+            buffer += text;
         }
         buffer += '\n';
     }

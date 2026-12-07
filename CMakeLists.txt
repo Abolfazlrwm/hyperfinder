@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(hyperfinder
-    VERSION 1.7.0
+    VERSION 1.8.0
     DESCRIPTION "Multi-threaded file finder"
     HOMEPAGE_URL "https://github.com/Abolfazlrwm/hyperfinder"
     LANGUAGES CXX
@@ -106,6 +106,20 @@ if(HYPERFINDER_ENABLE_SANITIZERS)
 endif()
 
 # ---------------------------------------------------------------------------
+# Fuzzing (Clang + libFuzzer). Everything, the core library included, is
+# instrumented for coverage and built with ASan and UBSan, so a finding points
+# at the real fault. See fuzz/CMakeLists.txt.
+# ---------------------------------------------------------------------------
+option(HYPERFINDER_BUILD_FUZZERS "Build the libFuzzer harnesses (Clang only)" OFF)
+if(HYPERFINDER_BUILD_FUZZERS)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
+        message(FATAL_ERROR "HYPERFINDER_BUILD_FUZZERS needs Clang with libFuzzer.")
+    endif()
+    add_compile_options(-fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
+# ---------------------------------------------------------------------------
 # Strict warnings: the project is expected to build without a single one.
 # ---------------------------------------------------------------------------
 function(hyperfinder_set_warnings target)
@@ -124,8 +138,10 @@ add_library(hyperfinder_core STATIC
     src/cli.cpp
     src/exec_runner.cpp
     src/file_searcher.cpp
+    src/ignore.cpp
     src/json.cpp
     src/match.cpp
+    src/terminal_text.cpp
     src/thread_pool.cpp
 )
 add_library(hyperfinder::core ALIAS hyperfinder_core)
@@ -179,6 +195,12 @@ hyperfinder_set_warnings(hyperfinder)
 if(HYPERFINDER_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+# The fuzz harnesses: libFuzzer binaries when asked for, and otherwise corpus
+# replay tests that ride along with the test suite.
+if(HYPERFINDER_BUILD_FUZZERS OR HYPERFINDER_BUILD_TESTS)
+    add_subdirectory(fuzz)
 endif()
 
 # ---------------------------------------------------------------------------

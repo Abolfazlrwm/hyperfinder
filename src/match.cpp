@@ -10,6 +10,20 @@ namespace {
 
 constexpr std::size_t kNoStar = static_cast<std::size_t>(-1);
 
+// The length of the code point starting at text[i]. A sequence only extends
+// over bytes that really are continuation bytes (10xxxxxx), the way a UTF-8
+// decoder resynchronises: a malformed lead byte at the end must not step past
+// the end of the string, and one followed by ASCII must not swallow it - in
+// "\xF0*" the star is still a wildcard, not the tail of a "code point".
+std::size_t codePointAt(std::string_view text, std::size_t i) {
+    const std::size_t declared = utf8CodePointLength(static_cast<unsigned char>(text[i]));
+    std::size_t length = 1;
+    while (length < declared && i + length < text.size() &&
+           (static_cast<unsigned char>(text[i + length]) & 0xC0) == 0x80)
+        ++length;
+    return length;
+}
+
 }  // namespace
 
 std::string toLowerAscii(std::string_view value) {
@@ -49,16 +63,14 @@ bool globMatch(std::string_view pattern, std::string_view name) {
 
             if (token == '?') {
                 p += 1;
-                n += utf8CodePointLength(static_cast<unsigned char>(name[n]));
+                n += codePointAt(name, n);
                 continue;
             }
 
             // Literal: compare whole code points so that a multi-byte character
             // is either fully equal or not equal at all.
-            const std::size_t pattern_length =
-                utf8CodePointLength(static_cast<unsigned char>(token));
-            const std::size_t name_length =
-                utf8CodePointLength(static_cast<unsigned char>(name[n]));
+            const std::size_t pattern_length = codePointAt(pattern, p);
+            const std::size_t name_length = codePointAt(name, n);
             if (pattern_length == name_length &&
                 pattern.compare(p, pattern_length, name, n, name_length) == 0) {
                 p += pattern_length;
@@ -69,7 +81,7 @@ bool globMatch(std::string_view pattern, std::string_view name) {
 
         if (star_p != kNoStar) {
             // Backtrack: let the star swallow one more code point.
-            star_n += utf8CodePointLength(static_cast<unsigned char>(name[star_n]));
+            star_n += codePointAt(name, star_n);
             n = star_n;
             p = star_p + 1;
             continue;

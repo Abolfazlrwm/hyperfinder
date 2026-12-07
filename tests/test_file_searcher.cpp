@@ -12,6 +12,16 @@
 #include <string>
 #include <system_error>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 using hf_test::describeDifference;
 using hf_test::padded;
 using hf_test::TempTree;
@@ -145,12 +155,83 @@ TEST_CASE("FileSearcher: --max-results ends the content scan early too") {
     searcher.search();
 
     // In content mode the limit counts matching files. Files already being
-    // read when the flag goes up may still land, so the count sits between
-    // the limit and the full tree; it must never be the whole tree.
-    CHECK(searcher.results().size() >= 3);
-    CHECK(searcher.results().size() < 12);
-    // Every matching file contributed its one matching line.
-    CHECK(searcher.contentMatches().size() == searcher.results().size());
+    // read when the flag goes up may still land, but the merge trims them,
+    // so the count is exact - it used to overshoot by whatever was in flight.
+    CHECK(searcher.results().size() == 3);
+    // Every kept file contributed its one matching line, and no line of a
+    // dropped file survived.
+    CHECK(searcher.contentMatches().size() == 3);
+    for (const hyperfinder::ContentMatch& match : searcher.contentMatches()) {
+        CHECK(std::find(searcher.results().begin(), searcher.results().end(), match.path) !=
+              searcher.results().end());
+    }
+}
+
+TEST_CASE("FileSearcher: content-mode --max-results is exact under contention") {
+    // Regression: with many workers, files that were already being read when
+    // the limit was reached all landed, so --max-results 1 printed 2-4 files.
+    TempTree tree("max_results_content_parallel");
+    for (int dir = 0; dir < 24; ++dir) {
+        for (int file = 0; file < 20; ++file)
+            tree.makeFile("d" + padded(dir, 2) + "/f" + padded(file, 2) + ".txt",
+                          "needle one\nother\nneedle two\n");
+    }
+
+    for (int run = 0; run < 10; ++run) {
+        Options options;
+        options.content = "needle";
+        options.root = tree.root().u8string();
+        options.max_results = 1;
+        options.threads = 8;
+        FileSearcher searcher(options);
+        searcher.search();
+
+        REQUIRE(searcher.results().size() == 1);
+        // Both lines of the one kept file, nothing from any other file.
+        REQUIRE(searcher.contentMatches().size() == 2);
+        CHECK(searcher.contentMatches()[0].path == searcher.results()[0]);
+        CHECK(searcher.contentMatches()[1].path == searcher.results()[0]);
+    }
+}
+
+TEST_CASE("FileSearcher: an early stop is not reported as an unreadable path") {
+    // Regression (Windows): after a --max-results stop, the enumerator read
+    // GetLastError although FindNextFileW had not failed, and the stale value
+    // surfaced as "N path(s) could not be read".
+    TempTree tree("max_results_no_skips");
+    buildReferenceTree(tree);
+
+    for (int run = 0; run < 10; ++run) {
+        Options options;
+        options.query = "target";
+        options.root = tree.root().u8string();
+        options.max_results = 1;
+        options.threads = 8;
+        FileSearcher searcher(options);
+        searcher.search();
+
+        REQUIRE(searcher.results().size() == 1);
+        CHECK(searcher.stats().paths_skipped == 0);
+    }
+}
+
+TEST_CASE("FileSearcher: a second search() is not cut short by the first one's limit") {
+    // Regression: the stop flag raised by --max-results was never reset, so
+    // every later search() on the same object found nothing.
+    TempTree tree("max_results_reuse");
+    buildReferenceTree(tree);
+
+    Options options;
+    options.query = "target";
+    options.root = tree.root().u8string();
+    options.max_results = 4;
+    FileSearcher searcher(options);
+
+    searcher.search();
+    REQUIRE(searcher.results().size() == 4);
+    searcher.search();
+    CHECK(searcher.results().size() == 4);
+    CHECK(searcher.stats().directories_scanned > 0);
 }
 
 TEST_CASE("FileSearcher: --absolute reports absolute paths") {
@@ -383,3 +464,54 @@ TEST_CASE("FileSearcher: --sort orders by size and mtime with path tie-breaks") 
     CHECK(limited.results()[0].find("huge.txt") != std::string::npos);
     CHECK(limited.results()[1].find("alpha.txt") != std::string::npos);
 }
+
+#if defined(_WIN32)
+TEST_CASE("Windows: only name-surrogate reparse points count as links") {
+    CHECK(hyperfinder::isLinkReparseTag(0xA000000Cu));  // IO_REPARSE_TAG_SYMLINK
+    CHECK(hyperfinder::isLinkReparseTag(0xA0000003u));  // IO_REPARSE_TAG_MOUNT_POINT (junction)
+    CHECK(hyperfinder::isLinkReparseTag(0xA000001Du));  // IO_REPARSE_TAG_LX_SYMLINK
+    CHECK_FALSE(hyperfinder::isLinkReparseTag(0x8000001Bu));  // IO_REPARSE_TAG_APPEXECLINK
+    CHECK_FALSE(hyperfinder::isLinkReparseTag(0x80000013u));  // IO_REPARSE_TAG_DEDUP
+    CHECK_FALSE(hyperfinder::isLinkReparseTag(0x80000017u));  // IO_REPARSE_TAG_WOF
+    CHECK_FALSE(hyperfinder::isLinkReparseTag(0x9000001Au));  // IO_REPARSE_TAG_CLOUD
+}
+
+TEST_CASE("Windows: app execution aliases are reported as files") {
+    // Regression: every reparse point used to be treated as a link, so
+    // "hyperfinder python.exe %LOCALAPPDATA%\Microsoft\WindowsApps" found
+    // nothing. The aliases only exist on machines with Store apps, so the
+    // case checks whatever this machine has and skips when there is none.
+    wchar_t local[MAX_PATH];
+    const DWORD length = ::GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) return;
+    const fs::path aliases = fs::path(std::wstring(local, length)) / "Microsoft" / "WindowsApps";
+
+    std::size_t expected = 0;
+    WIN32_FIND_DATAW data;
+    const HANDLE handle = ::FindFirstFileExW((aliases / "*.exe").c_str(), FindExInfoBasic, &data,
+                                             FindExSearchNameMatch, nullptr, 0);
+    if (handle != INVALID_HANDLE_VALUE) {
+        do {
+            const DWORD attributes = data.dwFileAttributes;
+            if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 &&
+                (attributes & FILE_ATTRIBUTE_HIDDEN) == 0 &&
+                (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+                !hyperfinder::isLinkReparseTag(data.dwReserved0))
+                ++expected;
+        } while (::FindNextFileW(handle, &data));
+        ::FindClose(handle);
+    }
+    if (expected == 0) {
+        MESSAGE("no app execution aliases on this machine; nothing to check");
+        return;
+    }
+
+    Options options;
+    options.query = ".exe";
+    options.root = aliases.u8string();
+    options.max_depth = 0;
+    FileSearcher searcher(options);
+    searcher.search();
+    CHECK(searcher.results().size() >= expected);
+}
+#endif

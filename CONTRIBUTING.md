@@ -27,13 +27,61 @@ ctest --preset release -V
 ```
 
 Please add tests for new flags or matching modes in `tests/` and make sure
-the full `ctest` suite passes.
+the full `ctest` suite passes. CI runs the same suite on Linux (GCC, Clang),
+macOS and Windows (MSVC), so a pull request is only green when all of them are.
+
+### Formatting
+
+The tree is formatted with **clang-format 18.1.8** (pinned, because layout
+rules drift between releases), and CI rejects any difference:
+
+```bash
+pipx install "clang-format==18.1.8"
+find src include tests benchmarks fuzz \( -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
+    | xargs clang-format -i
+```
+
+### Sanitizers (Linux, macOS)
+
+```bash
+cmake --preset asan && cmake --build --preset asan && ctest --preset asan
+cmake --preset tsan && cmake --build --preset tsan && ctest --preset tsan
+```
+
+### Fuzzing
+
+Code that reads untrusted input - `.gitignore` files, file names, file
+contents, the command line - has a libFuzzer harness in `fuzz/`. Every normal
+test build replays the seed corpus (`fuzz/corpus/<target>/`); with Clang you
+can explore for real:
+
+```bash
+cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ -DHYPERFINDER_BUILD_FUZZERS=ON \
+      -DHYPERFINDER_BUILD_TESTS=OFF
+cmake --build build-fuzz
+./build-fuzz/fuzz/fuzz_ignore -max_total_time=300 fuzz/corpus/ignore
+```
+
+A finding is a file named `crash-*`: add it to the matching corpus directory
+together with the fix, so the replay test keeps it fixed.
+
+### Adding a flag
+
+`docs/FAQ.md` ("How do I add a flag?") and `docs/ARCHITECTURE.md` describe
+where each decision belongs. A new flag is complete when it has a field in
+`Options`, its CLI11 declaration and validation in `src/cli.cpp`, tests, and
+an entry in the README, the man page (`docs/hyperfinder.1`) and the bash, zsh
+and fish completions.
 
 ## Ground rules
 
 - Keep the public behavior stable unless the issue explicitly calls for a change.
 - Match the existing code style; don't mix reformatting with functional changes.
-- Write commit messages in the imperative mood, e.g. `fix: handle empty payload`.
+- Use [Conventional Commits](https://www.conventionalcommits.org/) in the imperative
+  mood (`fix: ...`, `feat: ...`, `docs: ...`); the type decides the version bump
+  and the CHANGELOG section.
+- User-visible changes get a line in `CHANGELOG.md`; the release notes are cut
+  from it.
 - New dependencies need a justification in the PR description.
 
 ## Reporting bugs

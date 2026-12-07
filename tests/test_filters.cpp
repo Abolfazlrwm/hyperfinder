@@ -396,6 +396,77 @@ TEST_CASE("Filters: --newer-than accepts an ISO date") {
     CHECK(search(future).size() == 0);
 }
 
+TEST_CASE("Filters: --older-than keeps only files modified before the cutoff") {
+    TempTree tree("olderrel");
+    const fs::path old_file = tree.makeFile("old.txt", "x");
+    tree.makeFile("new.txt", "x");
+
+    std::error_code ec;
+    fs::last_write_time(old_file, fs::file_time_type::clock::now() - std::chrono::hours(24 * 10),
+                        ec);
+    REQUIRE_FALSE(ec);
+
+    Options options = optionsFor("txt", tree.root());
+    options.older_than_enabled = true;
+    options.older_than = std::chrono::hours(24 * 7);
+    CHECK(baseNames(search(options)) == std::vector<std::string>{"old.txt"});
+
+    // The same cutoff on --newer-than reports exactly the other file: the two
+    // bounds split the tree without overlap.
+    Options complement = optionsFor("txt", tree.root());
+    complement.newer_than_enabled = true;
+    complement.newer_than = std::chrono::hours(24 * 7);
+    CHECK(baseNames(search(complement)) == std::vector<std::string>{"new.txt"});
+}
+
+TEST_CASE("Filters: --older-than accepts an ISO date") {
+    TempTree tree("olderdate");
+    tree.makeFile("a.txt", "x");
+
+    Options past = optionsFor("txt", tree.root());
+    past.older_than_enabled = true;
+    past.older_than_date = "2000-01-01";
+    CHECK(search(past).empty());
+
+    Options future = optionsFor("txt", tree.root());
+    future.older_than_enabled = true;
+    future.older_than_date = "2999-01-01";
+    CHECK(search(future).size() == 1);
+}
+
+TEST_CASE("Filters: --newer-than and --older-than together select a window") {
+    TempTree tree("timewindow");
+    const fs::path day_old = tree.makeFile("day.txt", "x");
+    const fs::path week_old = tree.makeFile("week.txt", "x");
+    const fs::path month_old = tree.makeFile("month.txt", "x");
+    tree.makeFile("fresh.txt", "x");
+
+    const auto now = fs::file_time_type::clock::now();
+    std::error_code ec;
+    fs::last_write_time(day_old, now - std::chrono::hours(30), ec);
+    REQUIRE_FALSE(ec);
+    fs::last_write_time(week_old, now - std::chrono::hours(24 * 8), ec);
+    REQUIRE_FALSE(ec);
+    fs::last_write_time(month_old, now - std::chrono::hours(24 * 40), ec);
+    REQUIRE_FALSE(ec);
+
+    // Older than a day, newer than a month: the day- and week-old files.
+    Options window = optionsFor("txt", tree.root());
+    window.older_than_enabled = true;
+    window.older_than = std::chrono::hours(24);
+    window.newer_than_enabled = true;
+    window.newer_than = std::chrono::hours(24 * 30);
+    CHECK(baseNames(search(window)) == std::vector<std::string>{"day.txt", "week.txt"});
+
+    // A window that is empty by construction is refused, not silently empty.
+    Options inverted = optionsFor("txt", tree.root());
+    inverted.older_than_enabled = true;
+    inverted.older_than_date = "2000-01-01";
+    inverted.newer_than_enabled = true;
+    inverted.newer_than = std::chrono::hours(24);
+    CHECK_THROWS_AS(FileSearcher{inverted}, std::invalid_argument);
+}
+
 TEST_CASE("Filters: --newer-than compares against the file's real timestamp") {
     TempTree tree("newerprecise");
     const fs::path recent = tree.makeFile("recent.txt", "x");

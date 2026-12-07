@@ -110,6 +110,21 @@ struct Options {
     std::chrono::seconds newer_than{0};
     std::string newer_than_date;
 
+    // The other side of the window: only report files whose modification time
+    // is strictly before the cutoff, so --newer-than X and --older-than X split
+    // the files between them without overlap. The cutoff is resolved the same
+    // way as newer_than: local midnight of older_than_date when it is set,
+    // otherwise `older_than` seconds before the search starts.
+    bool older_than_enabled = false;
+    std::chrono::seconds older_than{0};
+    std::string older_than_date;
+
+    // Honour .gitignore files the way git does: those inside the tree, those
+    // between the repository root and the search root, and the repository's
+    // .git/info/exclude. The .git directory itself is never entered. Off by
+    // default, so a plain search keeps reporting everything.
+    bool respect_gitignore = false;
+
     // Follow directory links. Off by default, because a cycle would otherwise
     // make the scan run forever.
     bool follow_symlinks = false;
