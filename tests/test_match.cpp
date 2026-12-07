@@ -148,3 +148,15 @@ TEST_CASE("matchesAnyGlob: any matching pattern is enough") {
     CHECK_FALSE(matchesAnyGlob("main.cpp", patterns));
     CHECK_FALSE(matchesAnyGlob("main.cpp", {}));
 }
+
+TEST_CASE("globMatch: a truncated UTF-8 sequence at the end still matches itself") {
+    // Regression: a lead byte announcing more bytes than the name has left
+    // moved the read position past the end, so a literal pattern did not
+    // match the identical (malformed, but legal on POSIX) name.
+    CHECK(globMatch("\xF0", "\xF0"));
+    CHECK(globMatch("abc\xE2\x82", "abc\xE2\x82"));
+    CHECK(globMatch("*\xF0", "name\xF0"));
+    CHECK(globMatch("?", "\xF0"));
+    CHECK_FALSE(globMatch("\xF0", "\xF0x"));
+    CHECK_FALSE(globMatch("\xF0x", "\xF0"));
+}
