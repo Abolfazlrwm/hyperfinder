@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -144,6 +145,87 @@ TEST_CASE("wildmatch: pathological patterns finish quickly") {
     CHECK_FALSE(wildmatch("**/a*a*a*a*a*a*a*a*a*a*b", "x/y/" + std::string(200, 'a')));
     const auto elapsed = std::chrono::steady_clock::now() - start;
     CHECK(elapsed < std::chrono::seconds(2));
+}
+
+TEST_CASE("wildmatch: many stars and a late mismatch stay cheap") {
+    // Regression: found by the ignore fuzzer
+    // (fuzz/corpus/ignore/timeout-a81b1810...). A star whose literal never
+    // appears again reported a plain mismatch, so every enclosing star
+    // retried from its next position: 18 million recursive calls for this
+    // 45-byte pattern, more than 10 seconds under the sanitizers. A crafted
+    // .gitignore could stall a --gitignore scan that way.
+    const std::string pattern = "a*a*aa*a*aa*a*a*aa*a*aa*a*aa*a*a*a**a*a*a*a\\a";
+    const std::string path = "aaaaaaa\x81"
+                             "aal\xf8"
+                             "aaa*aa*a**aa*aa*a**a*a*a\x81"
+                             "a\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f"
+                             "aa*aa*a**a*a*a\x81"
+                             "a\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f"
+                             "\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f"
+                             "\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f"
+                             "aaaaac\x7f\x7f\x7f\x7f\x7f\x7f\x7f";
+    const std::string long_path = std::string(4000, 'a') + "c";
+    const auto start = std::chrono::steady_clock::now();
+    CHECK_FALSE(wildmatch(pattern, path));
+    CHECK_FALSE(wildmatch(pattern, path, true));
+    CHECK_FALSE(wildmatch("*a*a*a*a*a*a*a*a*a*a*a*a*b", long_path));
+    CHECK(wildmatch("*a*a*a*a*a*a*a*a*a*a*a*a*c", long_path));
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(1));
+}
+
+TEST_CASE("wildmatch: the linear matcher agrees with git's backtracking algorithm") {
+    // WildPattern replaced a port of git's recursive dowild(). The old
+    // algorithm is kept as a reference; on small random inputs built from
+    // every kind of token, the two must give the same answer every time.
+    const char* const fragments[] = {
+        "a",   "b",  "A", "/", "*", "**",  "?",    "[ab]", "[!a]", "[a-c]", "[^/]", "[[:alpha:]]",
+        "\\*", "\\", "[", "]", "-", "**/", "/**/", "/**",  "[]a]", "[A-Z]", "\\/",  "[[:upper:]]"};
+    const char text_bytes[] = {'a', 'b', 'A', 'B', '/', '*', '[', ']', '-', '\\'};
+    std::mt19937 random(20261207u);
+    std::uniform_int_distribution<std::size_t> fragment_count(0, 6);
+    std::uniform_int_distribution<std::size_t> fragment_pick(0, std::size(fragments) - 1);
+    std::uniform_int_distribution<std::size_t> text_length(0, 10);
+    std::uniform_int_distribution<std::size_t> byte_pick(0, std::size(text_bytes) - 1);
+
+    std::size_t disagreements = 0;
+    for (int round = 0; round < 150000; ++round) {
+        std::string pattern;
+        for (std::size_t k = fragment_count(random); k > 0; --k)
+            pattern += fragments[fragment_pick(random)];
+        std::string text;
+        for (std::size_t k = text_length(random); k > 0; --k)
+            text.push_back(text_bytes[byte_pick(random)]);
+        for (const bool fold : {false, true}) {
+            const bool fast = wildmatch(pattern, text, fold);
+            const bool reference = hyperfinder::detail::wildmatchBacktracking(pattern, text, fold);
+            if (fast != reference && ++disagreements <= 5) {
+                INFO("pattern=" << pattern << " text=" << text << " fold=" << fold);
+                CHECK(fast == reference);
+            }
+        }
+    }
+    CHECK(disagreements == 0);
+}
+
+TEST_CASE("wildmatch: hostile patterns cost time proportional to their size") {
+    // Second fuzzer finding (fuzz/corpus/ignore/timeout-94c1b95f...): with a
+    // '/' in the path, the backtracking matcher stayed exponential even after
+    // the first fix. The linear matcher has no such inputs.
+    const std::string stars = "a*a*aa*a*a*a**a*a*a*a\\a*a**a*a*a*a\\a";
+    const std::string path =
+        "aaaaaaa\x81"
+        "aal\xf8"
+        "aaa*aa*a**aa*a*aa*a*a*aa*a*aa*a*aa*a*a*a**a*a*a*a\\a\xff\xffq\xfc*\xa1/<";
+    std::string many_stars;
+    for (int i = 0; i < 200; ++i)
+        many_stars += "*a";
+    const std::string long_path = std::string(3000, 'a') + "/" + std::string(3000, 'a');
+    const auto start = std::chrono::steady_clock::now();
+    CHECK_FALSE(wildmatch(stars, path));
+    CHECK_FALSE(wildmatch(many_stars + "b", long_path));
+    CHECK_FALSE(wildmatch("**/" + many_stars + "b", long_path, true));
+    CHECK(wildmatch("**/" + many_stars, long_path));
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
 }
 
 TEST_CASE("wildmatch: case folding is ASCII-only and opt-in") {

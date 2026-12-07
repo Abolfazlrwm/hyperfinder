@@ -96,7 +96,7 @@ A container image is built and scanned (trivy gate on critical and high
 findings) by CI with every release:
 
 ```bash
-docker run --rm ghcr.io/abolfazlrwm/hyperfinder:v1.8.0 --count --ext log .
+docker run --rm ghcr.io/abolfazlrwm/hyperfinder:v1.8.1 --count --ext log .
 ```
 
 The image carries the executable, this README, the license, the man page and
@@ -310,7 +310,9 @@ are deliberately narrower than "Unicode support" would suggest.
   `.git/info/exclude`. The deepest file with an opinion decides, the last
   matching line within a file wins, `!` re-includes, a trailing `/` matches
   directories only, a slash elsewhere anchors the pattern to its file's
-  directory, and `**` spans directories. An ignored directory is pruned, not
+  directory, and `**` spans directories. Patterns are matched in time
+  proportional to pattern times path length, so a hostile `.gitignore` cannot
+  stall a scan. An ignored directory is pruned, not
   filtered, so `node_modules/` costs nothing. The `.git` directory itself is
   never entered, even with `--hidden`. Rules fold case on Windows and macOS,
   where git's `core.ignorecase` defaults to true. Not read: the global
@@ -404,8 +406,8 @@ Every number and claim on this page comes from a command that was actually run.
 Unless stated otherwise the machine is **Windows 11, MinGW-w64 GCC 16.2.0,
 CMake 4.4.4, Ninja**.
 
-- **1.8.0, Windows 11, MSVC 2022 (Visual Studio generator), Release**: zero
-  warnings; `ctest -C Release` passes all **66 tests - 194 doctest cases, 61
+- **1.8.1, Windows 11, MSVC 2022 (Visual Studio generator), Release**: zero
+  warnings; `ctest -C Release` passes all **66 tests - 197 doctest cases, 61
   end-to-end cases and 4 fuzz-corpus replays**. The same tree passed every CI job (Linux GCC/Clang,
   macOS, MSVC, ASan+UBSan, TSan, coverage gate, clang-format 18, CodeQL,
   container) before the release was tagged.

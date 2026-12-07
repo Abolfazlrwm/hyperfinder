@@ -23,6 +23,50 @@ namespace hyperfinder {
 // pathological pattern cannot cause exponential backtracking.
 bool wildmatch(std::string_view pattern, std::string_view text, bool case_insensitive = false);
 
+// A wildmatch pattern compiled once and matched many times, in time
+// proportional to pattern length x text length whatever the pattern: the
+// pattern becomes a token list and the text is swept once per token, keeping
+// the set of positions reachable so far. A recursive backtracking matcher -
+// git's own included - can be driven into exponential work by a crafted
+// pattern; this one cannot, which matters because .gitignore files come from
+// the repository being searched.
+class WildPattern {
+public:
+    WildPattern() = default;
+    explicit WildPattern(std::string_view pattern);
+
+    bool matches(std::string_view text, bool case_insensitive) const;
+
+private:
+    enum class Kind : unsigned char {
+        Literal,  // one byte, compared with optional ASCII folding
+        AnyOne,   // '?': one byte other than '/'
+        Class,    // '[...]': one byte other than '/', in the set
+        Star,     // '*': any run of bytes other than '/'
+        StarAny,  // '**' at a component boundary: any run of bytes
+        Dirs,     // '**/' at a component boundary: nothing, or anything ending in '/'
+        Never,    // an unterminated class or a trailing backslash: matches nothing
+    };
+
+    struct Token {
+        Kind kind;
+        unsigned char byte;  // Literal only
+        std::size_t offset;  // Class only: index of its '[' in pattern_
+    };
+
+    std::string pattern_;
+    std::vector<Token> tokens_;
+};
+
+namespace detail {
+
+// The recursive port of git's dowild() that WildPattern replaced. It is kept
+// only as the reference the linear matcher is differentially tested against:
+// on hostile patterns it takes exponential time.
+bool wildmatchBacktracking(std::string_view pattern, std::string_view text, bool case_insensitive);
+
+}  // namespace detail
+
 // The rules of one ignore file (.gitignore, .git/info/exclude), parsed once.
 class IgnoreRules {
 public:
@@ -50,7 +94,7 @@ public:
 
 private:
     struct Rule {
-        std::string pattern;
+        WildPattern pattern;
         bool negated = false;
         bool directory_only = false;
         bool anchored = false;  // matched against the relative path, not the name

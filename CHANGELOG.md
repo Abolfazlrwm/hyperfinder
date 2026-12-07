@@ -5,6 +5,30 @@ the JSON shape are stable; breaking changes, if they ever happen, land in a
 2.0 and are called out here. The CMake package uses SameMajorVersion, so a
 consumer asking for 1.x never silently gets 2.x.
 
+## [1.8.1] - 2026-12-07
+
+### Security
+
+- **`--gitignore`: a crafted pattern could stall the scan.** The gitignore
+  matcher was a port of git's recursive `dowild()`, and a pattern with many
+  `*` and a late mismatch drives that algorithm into exponential work: one
+  45-byte pattern took 18 million recursive calls against a 127-byte path,
+  more than ten seconds per entry under the sanitizers. Because patterns come
+  from the `.gitignore` files of the repository being searched, a hostile
+  repository could make `hyperfinder --gitignore` effectively hang. Found by
+  the fuzz job added in 1.8.0, twice: once on its first run on `main`, and
+  again (with a `/` in the path) against a first, narrower fix.
+
+  Patterns are now compiled once, when the `.gitignore` is read, into tokens
+  that are matched by sweeping the path once per token - time proportional to
+  pattern length times path length, whatever the pattern (200 stars against a
+  6,000-byte path: 8 ms). The old algorithm is kept as a test-only reference:
+  150,000 random patterns built from every token kind, in both case modes,
+  give the same answer under both, the fuzz harness repeats that comparison
+  on every input it can afford, and `--gitignore` still matches
+  `git ls-files -co --exclude-standard` exactly on this repository. Only
+  `--gitignore` is affected; 1.8.0 users should upgrade.
+
 ## [1.8.0] - 2026-12-06
 
 A hardening release: two Windows security fixes in `--exec`, terminal-safe
