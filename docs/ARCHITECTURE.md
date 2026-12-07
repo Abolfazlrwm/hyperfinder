@@ -34,7 +34,7 @@ the split is what keeps the search testable without capturing stdout.
 | CLI parsing | `src/cli.cpp` | CLI11 definition, positional resolution, size/date parsing, usage errors |
 | Search core | `src/file_searcher.cpp` | the whole walk: enumerating, filtering, collecting, content scanning |
 | Matchers | `src/match.cpp` | substring, glob, regex on names; extension rules; ASCII case folding |
-| Ignore rules | `src/ignore.cpp` | git's wildmatch, gitignore parsing, precedence across nested files |
+| Ignore rules | `src/ignore.cpp` | gitignore parsing, precedence across nested files, and a linear-time matcher with git's wildmatch semantics |
 | Terminal text | `src/terminal_text.cpp` | neutralises control characters before names and lines reach a TTY |
 | Output | `src/output.cpp`, `src/json.cpp` | lines / NDJSON / print0, colour decisions, summary |
 | Worker pool | `src/thread_pool.cpp` | fixed-size pool; `waitIdle()` returns when no task is queued or running |

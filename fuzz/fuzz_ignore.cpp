@@ -50,6 +50,15 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     // A lone "**" matches every path.
     FUZZ_CHECK(wildmatch("**", path, fold));
 
+    // The linear matcher must agree with the backtracking port of git's
+    // algorithm it replaced. The reference is exponential on hostile input,
+    // so the comparison is limited to inputs it handles quickly.
+    std::size_t stars = 0;
+    for (const char c : pattern)
+        stars += c == '*' ? 1 : 0;
+    if (stars <= 4 && pattern.size() <= 24 && path.size() <= 32)
+        FUZZ_CHECK(matched == hyperfinder::detail::wildmatchBacktracking(pattern, path, fold));
+
     // The parser and the verdicts must be total on any file content.
     const IgnoreRules rules = IgnoreRules::parse(body, fold);
     const std::size_t slash = path.rfind('/');

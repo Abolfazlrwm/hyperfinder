@@ -9,19 +9,25 @@ consumer asking for 1.x never silently gets 2.x.
 
 ### Security
 
-- **`--gitignore`: a crafted pattern could stall the scan.** In the gitignore
-  matcher, a `*` whose following literal never appears again reported a plain
-  mismatch, so every enclosing `*` retried from its next position - work
-  exponential in the number of stars. A 45-byte pattern from a repository's
-  `.gitignore` took 18 million recursive calls against a 127-byte path (over
-  ten seconds per entry under the sanitizers), so a hostile repository could
-  make `hyperfinder --gitignore` effectively hang. The search now aborts as
-  soon as the literal cannot occur, which is sound because every enclosing
-  star only moves its start to the right: the same pattern takes 33 calls. A
-  differential run over 200,000 random pattern/path pairs found no change in
-  any match result. Found by the fuzz job added in 1.8.0, on its first run on
-  `main`; the input is now part of the replayed corpus. Only `--gitignore` is
-  affected; 1.8.0 users should upgrade.
+- **`--gitignore`: a crafted pattern could stall the scan.** The gitignore
+  matcher was a port of git's recursive `dowild()`, and a pattern with many
+  `*` and a late mismatch drives that algorithm into exponential work: one
+  45-byte pattern took 18 million recursive calls against a 127-byte path,
+  more than ten seconds per entry under the sanitizers. Because patterns come
+  from the `.gitignore` files of the repository being searched, a hostile
+  repository could make `hyperfinder --gitignore` effectively hang. Found by
+  the fuzz job added in 1.8.0, twice: once on its first run on `main`, and
+  again (with a `/` in the path) against a first, narrower fix.
+
+  Patterns are now compiled once, when the `.gitignore` is read, into tokens
+  that are matched by sweeping the path once per token - time proportional to
+  pattern length times path length, whatever the pattern (200 stars against a
+  6,000-byte path: 8 ms). The old algorithm is kept as a test-only reference:
+  150,000 random patterns built from every token kind, in both case modes,
+  give the same answer under both, the fuzz harness repeats that comparison
+  on every input it can afford, and `--gitignore` still matches
+  `git ls-files -co --exclude-standard` exactly on this repository. Only
+  `--gitignore` is affected; 1.8.0 users should upgrade.
 
 ## [1.8.0] - 2026-12-06
 
