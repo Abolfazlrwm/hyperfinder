@@ -405,7 +405,7 @@ Unless stated otherwise the machine is **Windows 11, MinGW-w64 GCC 16.2.0,
 CMake 4.4.4, Ninja**.
 
 - **1.8.0, Windows 11, MSVC 2022 (Visual Studio generator), Release**: zero
-  warnings; `ctest -C Release` passes all **66 tests - 193 doctest cases, 61
+  warnings; `ctest -C Release` passes all **66 tests - 194 doctest cases, 61
   end-to-end cases and 4 fuzz-corpus replays**. The same tree passed every CI job (Linux GCC/Clang,
   macOS, MSVC, ASan+UBSan, TSan, coverage gate, clang-format 18, CodeQL,
   container) before the release was tagged.

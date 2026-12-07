@@ -10,13 +10,18 @@ namespace {
 
 constexpr std::size_t kNoStar = static_cast<std::size_t>(-1);
 
-// The length of the code point starting at text[i], clamped to what is left:
-// a malformed lead byte at the end must not move the read position past the
-// end of the string.
+// The length of the code point starting at text[i]. A sequence only extends
+// over bytes that really are continuation bytes (10xxxxxx), the way a UTF-8
+// decoder resynchronises: a malformed lead byte at the end must not step past
+// the end of the string, and one followed by ASCII must not swallow it - in
+// "\xF0*" the star is still a wildcard, not the tail of a "code point".
 std::size_t codePointAt(std::string_view text, std::size_t i) {
-    const std::size_t length = utf8CodePointLength(static_cast<unsigned char>(text[i]));
-    const std::size_t remaining = text.size() - i;
-    return length < remaining ? length : remaining;
+    const std::size_t declared = utf8CodePointLength(static_cast<unsigned char>(text[i]));
+    std::size_t length = 1;
+    while (length < declared && i + length < text.size() &&
+           (static_cast<unsigned char>(text[i + length]) & 0xC0) == 0x80)
+        ++length;
+    return length;
 }
 
 }  // namespace

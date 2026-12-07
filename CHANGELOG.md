@@ -70,9 +70,11 @@ only behaviour that moves is listed under "Changed".
 - Windows: the console code page was left at UTF-8 after hyperfinder exited;
   the original page is restored on exit and on Ctrl+C.
 - The one MSVC warning in the tree (C4996, `getenv`) is gone.
-- `--glob`/`--exclude`: a name ending in a truncated UTF-8 sequence (legal on
-  POSIX) did not match itself as a literal pattern, because the matcher stepped
-  past the end of the name. Found while writing the fuzz oracle.
+- `--glob`/`--exclude` on malformed UTF-8 (legal in POSIX file names): a name
+  ending in a truncated sequence did not match itself, and a stray lead byte
+  swallowed the wildcard after it (`\xF0*` matched nothing). A sequence now
+  extends only over real continuation bytes. The first case was found while
+  writing the fuzz oracle, the second by the fuzzer in its first CI run.
 - CI jobs now run with a read-only token (`permissions: contents: read`).
 
 ### Changed

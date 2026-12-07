@@ -160,3 +160,15 @@ TEST_CASE("globMatch: a truncated UTF-8 sequence at the end still matches itself
     CHECK_FALSE(globMatch("\xF0", "\xF0x"));
     CHECK_FALSE(globMatch("\xF0x", "\xF0"));
 }
+
+TEST_CASE("globMatch: a malformed lead byte does not swallow a following wildcard") {
+    // Found by the glob fuzzer (fuzz/corpus/glob/crash-128cfd34...): the lead
+    // byte F0 announces four bytes, and the matcher used to take the '*' after
+    // it as the rest of that "code point".
+    CHECK(globMatch("\xF0*", "\xF0"));
+    CHECK(globMatch("\xF0*", "\xF0tail"));
+    CHECK(globMatch("\xE2?", "\xE2x"));
+    // Valid sequences are still one unit for '?'.
+    CHECK(globMatch("?", "\xE2\x82\xAC"));
+    CHECK_FALSE(globMatch("??", "\xE2\x82\xAC"));
+}
