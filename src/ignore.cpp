@@ -123,7 +123,15 @@ int doWild(const uchar* p, const uchar* text, bool fold) {
                             if (t_ch == literal) break;
                             ++text;
                         }
-                        if (t_ch != literal) return kNoMatch;
+                        // Ran off the end without finding the literal: no
+                        // enclosing star can help either, because each of
+                        // them only moves its start to the right, so what
+                        // is left is a suffix of the text just scanned.
+                        // Reporting a plain mismatch made every enclosing
+                        // star retry - exponential in the number of stars
+                        // (18 million calls for a 45-byte pattern found by
+                        // the fuzzer, 33 with this abort).
+                        if (t_ch != literal) return t_ch == '\0' ? kAbortAll : kNoMatch;
                     }
                     const int matched = doWild(p, text, fold);
                     if (matched != kNoMatch) {

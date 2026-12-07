@@ -146,6 +146,32 @@ TEST_CASE("wildmatch: pathological patterns finish quickly") {
     CHECK(elapsed < std::chrono::seconds(2));
 }
 
+TEST_CASE("wildmatch: many stars and a late mismatch stay cheap") {
+    // Regression: found by the ignore fuzzer
+    // (fuzz/corpus/ignore/timeout-a81b1810...). A star whose literal never
+    // appears again reported a plain mismatch, so every enclosing star
+    // retried from its next position: 18 million recursive calls for this
+    // 45-byte pattern, more than 10 seconds under the sanitizers. A crafted
+    // .gitignore could stall a --gitignore scan that way.
+    const std::string pattern = "a*a*aa*a*aa*a*a*aa*a*aa*a*aa*a*a*a**a*a*a*a\\a";
+    const std::string path = "aaaaaaa\x81"
+                             "aal\xf8"
+                             "aaa*aa*a**aa*aa*a**a*a*a\x81"
+                             "a\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f"
+                             "aa*aa*a**a*a*a\x81"
+                             "a\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f"
+                             "\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f"
+                             "\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f"
+                             "aaaaac\x7f\x7f\x7f\x7f\x7f\x7f\x7f";
+    const std::string long_path = std::string(4000, 'a') + "c";
+    const auto start = std::chrono::steady_clock::now();
+    CHECK_FALSE(wildmatch(pattern, path));
+    CHECK_FALSE(wildmatch(pattern, path, true));
+    CHECK_FALSE(wildmatch("*a*a*a*a*a*a*a*a*a*a*a*a*b", long_path));
+    CHECK(wildmatch("*a*a*a*a*a*a*a*a*a*a*a*a*c", long_path));
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(1));
+}
+
 TEST_CASE("wildmatch: case folding is ASCII-only and opt-in") {
     CHECK_FALSE(wildmatch("FOO", "foo"));
     CHECK(wildmatch("FOO", "foo", true));
