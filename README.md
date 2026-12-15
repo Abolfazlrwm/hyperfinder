@@ -12,6 +12,13 @@ A multi-threaded command-line file finder in **C++17**.
 substring, spreading the traversal across a pool of worker threads instead of
 walking it sequentially.
 
+**When do extra threads help?** On the documented warm-cache Windows tree
+(100,000 files, 200 directories, medians of 11 runs), the search took
+112.2 ms with one worker, 58.8 ms with four, 61.7 ms with eight and 58.2 ms
+with twelve. More workers did not guarantee a faster run.
+[Machine and workload](benchmarks/PROFILE.md) · [Correctness against a serial walk](tests/test_file_searcher.cpp).
+Case-insensitive matching folds ASCII only.
+
 ## Features
 
 - Multi-threaded traversal with a fixed-size worker pool
