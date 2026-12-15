@@ -103,7 +103,11 @@ std::int64_t fileClockOffset100ns() {
         const std::int64_t file_ticks = std::chrono::duration_cast<hundred_ns>(
                                             fs::file_time_type::clock::now().time_since_epoch())
                                             .count();
-        return file_ticks - now_ticks;
+        // The epochs differ by whole seconds. Do not shift an exact midnight
+        // by the time between the two clock reads.
+        const auto seconds =
+            std::chrono::round<std::chrono::seconds>(hundred_ns{file_ticks - now_ticks});
+        return std::chrono::duration_cast<hundred_ns>(seconds).count();
     }();
     return offset;
 }
@@ -137,10 +141,16 @@ std::int64_t filetimeToFileSeconds(const FILETIME& value) {
 
 // Offset between the file clock and the system clock, in whole seconds.
 std::int64_t fileClockOffsetSeconds() {
-    const auto sys_now = std::chrono::system_clock::now();
-    const auto file_now = fs::file_time_type::clock::now();
-    return std::chrono::duration_cast<std::chrono::seconds>(file_now.time_since_epoch()).count() -
-           std::chrono::duration_cast<std::chrono::seconds>(sys_now.time_since_epoch()).count();
+    // Round the difference, not the readings. With a future file-clock epoch
+    // (libstdc++) truncating each reading adds a second to the midnight cutoff.
+    // Microseconds also keep distant epochs within the signed duration range.
+    using std::chrono::duration_cast;
+    using std::chrono::microseconds;
+    const auto sys =
+        duration_cast<microseconds>(std::chrono::system_clock::now().time_since_epoch());
+    const auto file =
+        duration_cast<microseconds>(fs::file_time_type::clock::now().time_since_epoch());
+    return std::chrono::round<std::chrono::seconds>(file - sys).count();
 }
 
 // Converts a system-clock time_t (seconds since the Unix epoch) to seconds on
@@ -314,7 +324,7 @@ FileSearcher::FileSearcher(Options opts)
     // midnight of that day, converted from the system clock. The CLI validates
     // the date, so a bad value here means the two layers disagree; throw rather
     // than silently matching everything.
-    const std::int64_t now_seconds = std::chrono::duration_cast<std::chrono::seconds>(
+    const std::int64_t now_seconds = std::chrono::floor<std::chrono::seconds>(
                                          fs::file_time_type::clock::now().time_since_epoch())
                                          .count();
     if (options.newer_than_enabled) {
@@ -436,7 +446,7 @@ bool FileSearcher::passesSizeAndTime(EntryRecord& entry) {
                 return false;
             }
             mtime_seconds =
-                std::chrono::duration_cast<std::chrono::seconds>(mtime.time_since_epoch()).count();
+                std::chrono::floor<std::chrono::seconds>(mtime.time_since_epoch()).count();
             entry.mtime_seconds = mtime_seconds;
             entry.mtime_known = true;
         }
@@ -688,9 +698,9 @@ void FileSearcher::considerEntry(EntryRecord& entry, std::size_t depth, const Ig
                 const fs::file_time_type observed =
                     fs::last_write_time(fs::u8path(entry.full), time_ec);
                 if (!time_ec) {
-                    entry.mtime_seconds = std::chrono::duration_cast<std::chrono::seconds>(
-                                              observed.time_since_epoch())
-                                              .count();
+                    entry.mtime_seconds =
+                        std::chrono::floor<std::chrono::seconds>(observed.time_since_epoch())
+                            .count();
                     entry.mtime_known = true;
                 }
             }

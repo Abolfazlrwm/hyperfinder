@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <iostream>
 #include <regex>
 #include <stdexcept>
@@ -394,6 +395,44 @@ TEST_CASE("Filters: --newer-than accepts an ISO date") {
     future.newer_than_enabled = true;
     future.newer_than_date = "2999-01-01";
     CHECK(search(future).size() == 0);
+}
+
+TEST_CASE("Filters: midnight belongs to the new day, not the previous one") {
+    using namespace std::chrono;
+    TempTree tree("midnight");
+    const fs::path early = tree.makeFile("before.txt", "x");
+    const fs::path exact = tree.makeFile("midnight.txt", "x");
+    const fs::path late = tree.makeFile("after.txt", "x");
+
+    std::tm local{};
+    local.tm_year = 2026 - 1900;
+    local.tm_mon = 0;
+    local.tm_mday = 15;
+    local.tm_isdst = -1;
+    const auto timestamp = std::mktime(&local);
+    REQUIRE(timestamp != static_cast<std::time_t>(-1));
+
+    // Translate a known local midnight, then snap to an exact second: the
+    // system and filesystem clocks may have different epochs on C++17.
+    const auto delta = system_clock::from_time_t(timestamp) - system_clock::now();
+    const auto estimate =
+        fs::file_time_type::clock::now() + duration_cast<fs::file_time_type::duration>(delta);
+    const fs::file_time_type midnight = std::chrono::round<seconds>(estimate);
+    fs::last_write_time(early, midnight - milliseconds(500));
+    fs::last_write_time(exact, midnight);
+    fs::last_write_time(late, midnight + milliseconds(500));
+
+    Options newer = optionsFor("txt", tree.root());
+    newer.newer_than_enabled = true;
+    newer.newer_than_date = "2026-01-15";
+    auto names = baseNames(search(newer));
+    std::sort(names.begin(), names.end());
+    CHECK(names == std::vector<std::string>{"after.txt", "midnight.txt"});
+
+    Options older = optionsFor("txt", tree.root());
+    older.older_than_enabled = true;
+    older.older_than_date = newer.newer_than_date;
+    CHECK(baseNames(search(older)) == std::vector<std::string>{"before.txt"});
 }
 
 TEST_CASE("Filters: --older-than keeps only files modified before the cutoff") {
